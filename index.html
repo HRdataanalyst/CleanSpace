@@ -229,12 +229,26 @@ function flatResults(entry){
  });
 }
 
+// Compact inspection ID, unique enough for normal usage with time + random bytes.
+// Examples: IN-261123-A7K2 (date uses Asia/Bangkok).
+function inspectionId(){
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',year:'2-digit',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const value=type=>parts.find(x=>x.type===type)?.value||'00';
+  const date=value('year')+value('month')+value('day');
+  const bytes=new Uint8Array(4);
+  if(window.crypto?.getRandomValues)window.crypto.getRandomValues(bytes);
+  else for(let i=0;i<4;i++)bytes[i]=Math.floor(Math.random()*256);
+  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const suffix=Array.from(bytes,b=>alphabet[b%alphabet.length]).join('');
+  return `IN-${date}-${suffix}`;
+}
+
 function finishFloor(){
  const points=floorPoints(),total=points.length;
  if(MAPPING_STATE!=='ready'||!total){notify('ยังไม่มีข้อมูล Mapping สำหรับชั้นนี้');return}
  if(floorCount(ui.building,ui.floor)!==total){notify(`กรุณาตรวจให้ครบ ${total}/${total} จุดก่อน`);return}
  const k=key(ui.building,ui.floor),draft=db.drafts[k];if(!draft)return;
- let record={...structuredClone(draft),id:'INSP-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),finishedAt:now(),inspector:inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points)};
+ let record={...structuredClone(draft),id:inspectionId(),finishedAt:now(),inspector:inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points)};
  db.completed.push(record);const results=flatResults(record);let problems=0;
  for(const r of results){
  if(r.status==='fail'){
