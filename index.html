@@ -17,88 +17,44 @@
   border-color:#74b9c5;
   box-shadow:none;
 }
-</style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div><div id="photoViewer"></div>
+</style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script>
 'use strict';
 const STORE='cleanspace_mobile_v6_2026';
-// GitHub Pages frontend; Google Apps Script runs in an authenticated iframe bridge.
-// SET THE EXEC URL FROM YOUR DEPLOYED GOOGLE APPS SCRIPT BEFORE PUBLISHING.
-const GAS_BRIDGE_URL='PASTE_YOUR_APPS_SCRIPT_EXEC_URL_HERE';
-const GAS_CHANNEL='cs-gas-bridge-v1';
-let gasFrame=null,gasReady=false,gasNextId=1;
-const gasPending=new Map();
-let gasBootPromise;
-function startGasBridge(){
-  if(gasBootPromise)return gasBootPromise;
-  gasBootPromise=new Promise((resolve,reject)=>{
-    if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(GAS_BRIDGE_URL)){
-      reject(Error('กรุณากำหนด GAS_BRIDGE_URL เป็น URL /exec ของ Apps Script'));return;
-    }
-    gasFrame=document.createElement('iframe');
-    gasFrame.src=GAS_BRIDGE_URL;
-    gasFrame.title='CleanSpace Google access';
-    gasFrame.style.cssText='position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0';
-    document.body.appendChild(gasFrame);
-    const timer=setTimeout(()=>reject(Error('เชื่อมต่อ Google ไม่สำเร็จ: ตรวจบัญชีที่ล็อกอิน การตั้งค่า Web App และการบล็อก third-party cookies')),20000);
-    window.addEventListener('message',function ready(event){
-      if(event.source!==gasFrame.contentWindow || event.data?.channel!==GAS_CHANNEL || event.data.type!=='ready')return;
-      // The source window is the dedicated GAS iframe. The bridge also checks the exact GitHub origin.
-      clearTimeout(timer);gasReady=true;window.removeEventListener('message',ready);resolve();
-    });
-  });
-  return gasBootPromise;
+// DEMO bridge only. Public JSONP is NOT suitable for personal or confidential data.
+const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbwQFmxOo5XEA1ECYtPLywda8oEgrTJOx8jgGNiBlpw_HCr_5ZzjkswjRaMoB2-H_y-fIg/exec';
+function cloudPublicCopy(obj){
+  return JSON.parse(JSON.stringify(obj,(k,v)=> ((k==='before'||k==='after') && typeof v==='string' && v.startsWith('data:')) ? '' : v));
 }
-window.addEventListener('message',event=>{
-  if(!gasFrame||event.source!==gasFrame.contentWindow||event.data?.channel!==GAS_CHANNEL||event.data.type!=='result')return;
-  const task=gasPending.get(event.data.id);if(!task)return;
-  gasPending.delete(event.data.id);clearTimeout(task.timer);
-  if(event.data.ok)task.resolve(event.data.result);else task.reject(Error(event.data.error||'Google Apps Script failed'));
-});
-async function gasCall(method,...args){
-  await startGasBridge();
-  return new Promise((resolve,reject)=>{
-    const id=gasNextId++;
-    const timer=setTimeout(()=>{gasPending.delete(id);reject(Error('Google Apps Script request timed out'))},90000);
-    gasPending.set(id,{resolve,reject,timer});
-    // GAS is the only recipient; never post data to arbitrary frames.
-    gasFrame.contentWindow.postMessage({channel:GAS_CHANNEL,type:'call',id,method,args},'*');
-  });
+function cloudPost(msg){
+  if (!CLOUD_API_URL) return;
+  fetch(CLOUD_API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(cloudPublicCopy(msg))})
+    .catch(e=>console.warn('CleanSpace cloud connection error:',e));
+  // no-cors cannot confirm backend success. Verify the row in Sheets or reload Cloud.
 }
-const photoCache=new Map();
 let cloudLoading=false;
-async function loadCloud(){
-  if(cloudLoading)return;
+function loadCloud(){
+  if (!CLOUD_API_URL || cloudLoading) return;
   cloudLoading=true;
-  try{
-    const response=await gasCall('loadApp');
-    if(!response?.ok)throw Error(response?.error||'ไม่สามารถโหลดข้อมูล');
-    try{applyBuildingZones(response.buildingZones)}catch(e){MAPPING_STATE='error';MAPPING_MESSAGE='โหลด Mapping ไม่ได้: '+e.message}
+  const name='csCloud'+Date.now()+Math.floor(Math.random()*99999);
+  const tag=document.createElement('script');
+  const clear=()=>{cloudLoading=false;delete window[name];tag.remove()};
+  const timeout=setTimeout(()=>{clear();MAPPING_STATE='error';MAPPING_MESSAGE='โหลด Building Zone ไม่สำเร็จ (หมดเวลา)';render();notify(MAPPING_MESSAGE)},15000);
+  window[name]=(response)=>{
+    clearTimeout(timeout);clear();
+    if(!response || !response.ok){MAPPING_STATE='error';MAPPING_MESSAGE='Google Sheets ยังไม่พร้อม: '+(response?.error||'ไม่ทราบสาเหตุ');render();notify(MAPPING_MESSAGE);return}
     function merged(a,b){const m=new Map(a.map(x=>[x.id,x]));for(const x of b){let prev=m.get(x.id);if(!prev||(x.history?.length||0)>=(prev.history?.length||0))m.set(x.id,x)}return Array.from(m.values())}
-    db.completed=response.completed||[];
-    db.tickets=response.tickets||[];
-    db.actions=response.actions||[];
+    try{applyBuildingZones(response.buildingZones)}catch(e){MAPPING_STATE='error';MAPPING_MESSAGE='โหลด Mapping ไม่ได้: '+e.message;}
+    db.completed=merged(db.completed,response.completed||[]);
+    db.tickets=merged(db.tickets,response.tickets||[]);
+    db.actions=merged(db.actions,response.actions||[]);
     for(const k of Object.keys(db.drafts)){const d=db.drafts[k];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay()||completedToday(d.building,d.floor))delete db.drafts[k]}
-    save();render();notify(MAPPING_STATE==='ready'?'โหลดข้อมูลจาก Google Sheets และ Drive แล้ว':MAPPING_MESSAGE);
-  }catch(e){MAPPING_STATE='error';MAPPING_MESSAGE=String(e.message||e);render();notify('เชื่อมต่อไม่ได้: '+MAPPING_MESSAGE)}
-  finally{cloudLoading=false}
+    save();render();notify(MAPPING_STATE==='ready'?'โหลดข้อมูลและ Building Zone จาก Google Sheets แล้ว':MAPPING_MESSAGE);
+  };
+  tag.onerror=()=>{clearTimeout(timeout);clear();MAPPING_STATE='error';MAPPING_MESSAGE='ไม่สามารถเชื่อม Building Zone ได้';render();notify(MAPPING_MESSAGE)};
+  tag.src=CLOUD_API_URL+'?action=load&callback='+name+'&_='+Date.now();
+  document.head.appendChild(tag);
 }
-function photoMarkup(ref){
-  if(!ref)return '';
-  const src=photoCache.get(ref)||(String(ref).startsWith('data:image/')?ref:null);
-  return src?`<img class="photo" src="${src}" alt="รูปหลักฐาน" style="margin-top:7px;cursor:pointer" onclick="openPhotoRef('${esc(ref)}')">`:
-    `<button type="button" class="btn secondary sm" style="margin-top:7px" onclick="openPhotoRef('${esc(ref)}')">📷 ดูรูปหลักฐาน</button>`;
-}
-async function openPhotoRef(ref){
-  if(!ref)return;
-  try{
-    let src=photoCache.get(ref);
-    if(!src){if(String(ref).startsWith('data:image/'))src=ref;
-      else {notify('กำลังโหลดรูปจาก Google Drive');const result=await gasCall('getPhotoData',ref);src=result.src;photoCache.set(ref,src)} }
-    const viewer=document.getElementById('photoViewer');
-    viewer.innerHTML=`<div style="position:fixed;inset:0;background:#09292ddb;z-index:100;display:grid;place-items:center;padding:20px" onclick="closePhotoViewer()"><div style="max-width:95vw;max-height:90vh;text-align:center"><img src="${src}" alt="รูปหลักฐาน" style="max-width:100%;max-height:78vh;object-fit:contain;border-radius:12px"><div style="color:white;margin-top:12px">แตะพื้นที่ว่างเพื่อปิดรูป</div></div></div>`;
-  }catch(e){notify('ไม่สามารถเปิดรูป: '+String(e.message||e))}
-}
-function closePhotoViewer(){document.getElementById('photoViewer').innerHTML=''}
 
 const TYPES=[
 {id:'executive',name:'พื้นที่ผู้บริหาร',icon:'🏛️',checks:['พื้นที่โดยรวมสะอาดและเป็นระเบียบ','โต๊ะรับรอง เฟอร์นิเจอร์ และอุปกรณ์จัดวางเรียบร้อย','ไม่มีขยะหรือสิ่งของวางตกค้างในพื้นที่','ห้องพร้อมใช้งานและสร้างภาพลักษณ์ที่ดี']},
@@ -220,8 +176,8 @@ function areaCard(t){
  ${r.status?`<div style="padding:12px;margin-top:11px;border:1px solid var(--line);border-radius:12px;background:#fbfefe">
  ${r.status==='fail'?`<div class="field"><label>ระบุจุดที่ไม่ผ่านเกณฑ์ <span style="color:var(--bad)">*</span></label><textarea class="textarea" placeholder="เช่น พื้นเปียก มีคราบอ่างล้างมือ" oninput="updateAreaIssue('${t.id}','note',this.value)">${esc(r.note||'')}</textarea></div>`:''}
  ${r.status==='repair'?`<div class="field"><label>รายละเอียดแจ้งซ่อม <span style="color:var(--bad)">*</span></label><textarea class="textarea" placeholder="ระบุอุปกรณ์ชำรุดและลักษณะปัญหา" oninput="updateAreaIssue('${t.id}','note',this.value)">${esc(r.note||'')}</textarea></div>`:''}
- <div style="margin-top:10px"><label class="small bold">${r.status==='pass'?'รูปหลักฐานการตรวจ':r.status==='repair'?'รูปจุดชำรุด':'รูปก่อนแก้ไข'} <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','before')">${photoMarkup(r.before)}</div>
- ${r.status==='fail'?`<div style="margin-top:12px"><label class="small bold">รูปหลังแก้ไข <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','after')">${photoMarkup(r.after)}</div><label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:13px"><input type="checkbox" ${r.resolved?'checked':''} onchange="updateAreaIssue('${t.id}','resolved',this.checked)" style="width:19px;height:19px;accent-color:var(--teal)">ดำเนินการแก้ไขเรียบร้อยแล้ว</label><div class="muted micro" style="margin-top:7px">บันทึกผลเดิมว่าไม่ผ่านเกณฑ์ แม้แก้ไขเรียบร้อยแล้ว เพื่อเก็บประวัติ</div>`:''}
+ <div style="margin-top:10px"><label class="small bold">${r.status==='pass'?'รูปหลักฐานการตรวจ':r.status==='repair'?'รูปจุดชำรุด':'รูปก่อนแก้ไข'} <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','before')">${r.before?`<img class="photo" src="${r.before}" alt="รูปหลักฐาน" style="margin-top:7px">`:''}</div>
+ ${r.status==='fail'?`<div style="margin-top:12px"><label class="small bold">รูปหลังแก้ไข <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','after')">${r.after?`<img class="photo" src="${r.after}" alt="รูปหลังแก้ไข" style="margin-top:7px">`:''}</div><label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:13px"><input type="checkbox" ${r.resolved?'checked':''} onchange="updateAreaIssue('${t.id}','resolved',this.checked)" style="width:19px;height:19px;accent-color:var(--teal)">ดำเนินการแก้ไขเรียบร้อยแล้ว</label><div class="muted micro" style="margin-top:7px">บันทึกผลเดิมว่าไม่ผ่านเกณฑ์ แม้แก้ไขเรียบร้อยแล้ว เพื่อเก็บประวัติ</div>`:''}
  ${r.status==='repair'?'<div class="muted micro" style="margin-top:8px">บันทึกเป็นรายการแจ้งซ่อมสำหรับติดตาม MTN</div>':''}
  </div>`:''}
  ${done?'<div class="notice" style="margin-top:10px">✓ ข้อมูลครบสำหรับจุดนี้</div>':''}
@@ -246,21 +202,10 @@ function setCheck(i,status){setAreaStatus(ui.area,status)}
 function updateIssue(i,key,value){updateAreaIssue(ui.area,key,value)}
 async function uploadAreaPhoto(ev,area,field){
   if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
-  const f=ev.target.files?.[0];if(!f)return;
-  if(!f.type.startsWith('image/')){notify('กรุณาเลือกไฟล์รูปภาพ');return}
-  ev.target.disabled=true;notify('กำลังอัปโหลดรูปไป Google Drive...');
-  try{
-    const data=await resizePhoto(f);
-    const saved=await gasCall('savePhoto',data,area+'_'+field);
-    if(!saved?.ref)throw Error('Drive ไม่ส่งรหัสรูปกลับมา');
-    photoCache.set(saved.ref,data);
-    const draft=ensureDraft();if(!draft.areas[area])draft.areas[area]={};
-    draft.areas[area][field]=saved.ref;
-    if(!save())throw Error('ไม่สามารถบันทึกร่างการตรวจในเครื่อง');
-    render();notify('อัปโหลดรูปไป Google Drive แล้ว');
-  }catch(e){ev.target.disabled=false;notify('อัปโหลดรูปไม่สำเร็จ: '+String(e.message||e))}
+ const f=ev.target.files?.[0];if(!f)return;
+ if(!f.type.startsWith('image/')){notify('กรุณาเลือกไฟล์รูปภาพ');return}
+ try{const data=await resizePhoto(f);let d=ensureDraft();if(!d.areas[area])d.areas[area]={};d.areas[area][field]=data;if(save())notify('แนบรูปแล้ว');render();let el=document.getElementById('area-'+area);if(el)el.scrollIntoView({block:'center',behavior:'instant'});}catch(e){notify('ไม่สามารถอ่านรูปได้ ลองใช้รูปอื่น')}
 }
-
 function uploadPhoto(ev,i,field){return uploadAreaPhoto(ev,ui.area,field)}
 function setAreaStatus(area,status){
   if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
@@ -314,60 +259,20 @@ function finishFloor(){
    db.tickets.push({id,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:r.note,before:r.before,after:'',status:'submitted',createdAt:record.finishedAt,history:[{at:record.finishedAt,description:'สร้างรายการแจ้งซ่อม (จำลอง ยังไม่ส่งถึง MTN จริง)'}]});problems++;
  }
  }
- const tickets=db.tickets.filter(t=>t.inspectionId===record.id);
- const actions=db.actions.filter(t=>t.inspectionId===record.id);
- notify('กำลังบันทึกผลไป Google Sheets และ Drive...');
- gasCall('saveInspection',{record,tickets,actions}).then(result=>{
-   if(!result?.ok)throw Error('ไม่ได้รับการยืนยันจาก Google Sheets');
-   db.completed=db.completed.filter(x=>x.id!==record.id).concat([result.record]);
-   db.tickets=db.tickets.filter(t=>t.inspectionId!==record.id).concat(result.tickets||[]);
-   db.actions=db.actions.filter(t=>t.inspectionId!==record.id).concat(result.actions||[]);
-   delete db.drafts[k];db.logs.push({at:now(),description:`บันทึกผล ${b().name} ชั้น ${ui.floor} โดย ${record.inspector}`});
-   save();ui.page='floors';render();notify('บันทึกสำเร็จใน Google Sheets และ Drive');
- }).catch(e=>{
-   db.completed=db.completed.filter(x=>x.id!==record.id);
-   db.tickets=db.tickets.filter(t=>t.inspectionId!==record.id);
-   db.actions=db.actions.filter(t=>t.inspectionId!==record.id);
-   save();render();notify('บันทึกไม่สำเร็จ: '+String(e.message||e));
- });
+ delete db.drafts[k];db.logs.push({at:now(),description:`บันทึกผล ${b().name} ชั้น ${ui.floor} โดย ${record.inspector}`});
+ if(save()){cloudPost({operation:'inspection',record,tickets:db.tickets.filter(t=>t.inspectionId===record.id),actions:db.actions.filter(t=>t.inspectionId===record.id)});ui.page='floors';render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets (โปรดตรวจยืนยันที่ Sheet)')}
 }
 function tickets(){const all=[...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].sort((x,y)=>y.createdAt.localeCompare(x.createdAt));const arr=all.filter(x=>ui.ticketFilter==='all'||(ui.ticketFilter==='open'?x.status!=='closed':x.kind===ui.ticketFilter));return `<h1>ติดตามงาน</h1><p class="muted small" style="margin:5px 0 15px">รายการไม่ผ่านเกณฑ์และแจ้งซ่อม พร้อมประวัติการแก้ไข</p><div class="tabs" style="margin-bottom:14px">${[['all','ทั้งหมด'],['open','ยังไม่ปิด'],['clean','แก้ไขความสะอาด'],['repair','แจ้งซ่อม']].map(([v,l])=>`<button class="tab ${ui.ticketFilter===v?'active':''}" onclick="ui.ticketFilter='${v}';render()">${l}</button>`).join('')}</div>${arr.length?arr.map(x=>`<button class="listitem" onclick="ui.selectedTicket='${x.kind}|${x.id}';go('ticket')"><span class="circle">${x.kind==='repair'?'🔧':'🧹'}</span><span class="body"><span class="row between"><b>${esc(x.id)}</b>${statusPill(x.status)}</span><div style="font-size:12px;margin:5px 0">${esc(x.area)} · ${esc(x.note)}</div><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} ชั้น ${esc(x.floor)} · ${date(x.createdAt)}</div></span><span class="chev">›</span></button>`).join(''):'<div class="card empty"><div class="big">🛠️</div>ไม่มีรายการในหมวดนี้</div>'}`}
 function statusPill(v){const m={open:['รอแก้ไข','bad'],submitted:['แจ้งแล้ว (จำลอง)','warn'],acknowledged:['รับเรื่อง','teal'],inprogress:['กำลังดำเนินการ','warn'],verification:['รอตรวจยืนยัน','teal'],closed:['ปิดงานแล้ว','good']};let x=m[v]||[v,''];return `<span class="pill ${x[1]}">${x[0]}</span>`}function selectedItem(){let [kind,id]=(ui.selectedTicket||'|').split('|');return {kind,obj:(kind==='repair'?db.tickets:db.actions).find(x=>x.id===id)}}
-function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?photoMarkup(x.before):'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?photoMarkup(x.after):'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" capture="environment" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
-async function updateTicket(){
-  const {kind,obj:x}=selectedItem();if(!x)return;
-  const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];
-  if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}
-  if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}
-  try{
-    let newAfter=x.after;
-    if(file){const data=await resizePhoto(file);const saved=await gasCall('savePhoto',data,x.id+'_after');newAfter=saved.ref;photoCache.set(newAfter,data)}
-    const changed={...x,after:newAfter,status,history:[...(x.history||[]),{at:now(),description:'อัปเดตสถานะ: '+status+(note?' · '+note:'')}]};
-    const result=await gasCall('saveIssue',{kind,issue:changed});
-    if(!result?.ok)throw Error('ไม่สามารถบันทึกรายการติดตาม');
-    Object.assign(x,result.issue);save();render();notify('บันทึกการติดตามใน Google Sheets แล้ว');
-  }catch(e){notify('บันทึกไม่สำเร็จ: '+String(e.message||e))}
-}
-
+function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?`<img class="photo" src="${x.before}" alt="ก่อนแก้ไข">`:'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?`<img class="photo" src="${x.after}" alt="หลังแก้ไข">`:'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" capture="environment" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
+async function updateTicket(){let {obj:x}=selectedItem();if(!x)return;const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}if(file){try{x.after=await resizePhoto(file)}catch(e){notify('ไม่สามารถอ่านรูปภาพ');return}}if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}x.status=status;x.history.push({at:now(),description:`อัปเดตสถานะเป็น ${status.replace('inprogress','กำลังดำเนินการ').replace('verification','รอตรวจยืนยัน').replace('closed','ปิดงาน')}${note?' · '+note:''}`});if(save()){let {kind}=selectedItem();cloudPost({operation:'issue',kind,issue:x});render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets')}}
 function periodRecords(){let nowms=Date.now();let days=ui.period==='all'?Infinity:Number(ui.period);return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&(nowms-new Date(x.finishedAt).getTime())<=days*86400000)}function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
-function dashboardPhotoGallery(records){
-  const photos=[];
-  for(const rec of records.slice().reverse()){
-    for(const item of flatResults(rec)){
-      for(const [which,ref] of [['ก่อนแก้ไข / หลักฐาน',item.before],['หลังแก้ไข',item.after]]){
-        if(ref)photos.push({id:rec.id,date:rec.finishedAt,building:rec.buildingName||buildingLabel(rec.building),floor:rec.floor,area:item.area,zone:item.zone,which,ref});
-      }
-    }
-  }
-  return `<div class="card"><h2>📷 รูปหลักฐานการตรวจ</h2><p class="muted small" style="margin:6px 0 12px">รูปภาพจัดเก็บใน Google Drive · กดเพื่อดูรูป (แสดง 30 รูปล่าสุดในช่วงเวลาที่เลือก)</p>
-    ${photos.length?photos.slice(0,30).map(p=>`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0"><b>${esc(p.area)}</b><div class="muted micro">${esc(p.building)} · ชั้น ${esc(p.floor)}${p.zone?' · โซน '+esc(p.zone):''}</div><div class="muted micro">${esc(p.which)} · ${date(p.date)}</div></div><button type="button" class="btn secondary sm" onclick="openPhotoRef('${esc(p.ref)}')">ดูรูป</button></div>`).join(''):'<div class="muted small">ยังไม่มีรูปหลักฐานในช่วงเวลาที่เลือก</div>'}</div>`;
-}
-function dashboard(){let s=summary();let options=`<option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}`;let bars=BUILDINGS.filter(x=>ui.filterBuilding==='all'||x.id===ui.filterBuilding).map(x=>{let rec=s.rec.filter(z=>sameBuilding(z,x.id)),arr=rec.flatMap(flatResults),pass=arr.filter(z=>z.status==='pass').length,pct=arr.length?Math.round(pass/arr.length*100):0;return `<div class="barline"><span class="label">${esc(x.name)}</span><div class="rail"><div class="fill" style="width:${pct}%"></div></div><span class="value">${arr.length?pct+'%':'–'}</span></div>`}).join('');return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="makeReport()">↓ สรุปรายงาน</button></div></div><p class="muted small" style="margin:4px 0 15px">ภาพรวมผลตรวจย้อนหลัง สำหรับหัวหน้างานและผู้บริหาร</p><div class="grid2" style="margin-bottom:12px"><div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()">${options}</select></div><div class="field"><label>ช่วงเวลา</label><select class="select" onchange="ui.period=this.value;render()">${[['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']].map(([v,l])=>`<option value="${v}" ${ui.period===v?'selected':''}>${l}</option>`).join('')}</select></div></div><div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">รายการแจ้งซ่อม</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div><div class="card" style="margin-top:12px"><h2>สัดส่วนผลการตรวจ</h2><div class="statrow" style="margin:15px 0"><div class="donut" style="--pct:${s.rate}%"><div class="inside"><span style="font-size:25px;font-weight:700">${s.rate}%</span><span class="muted micro">ผ่านเกณฑ์</span></div></div><div><div class="small" style="margin-bottom:9px"><span class="statusdot good"></span>ผ่านเกณฑ์ <b style="float:right">${s.pass}</b></div><div class="small" style="margin-bottom:9px"><span class="statusdot bad"></span>ไม่ผ่านเกณฑ์ <b style="float:right">${s.fail}</b></div><div class="small"><span class="statusdot warn"></span>แจ้งซ่อม <b style="float:right">${s.repair}</b></div></div></div><div class="muted micro">คิดจากจำนวนจุดตรวจหลักที่บันทึก ไม่ใช่จำนวนเกณฑ์ข้อย่อย</div></div><div class="card"><h2>อัตราผ่านเกณฑ์แยกอาคาร</h2><div style="margin-top:14px">${bars}</div></div><div class="card"><div class="row between"><h2>รายการที่ต้องติดตาม</h2><span class="pill warn">${s.tk.filter(x=>x.status!=='closed').length} ค้าง</span></div>${s.tk.filter(x=>x.status!=='closed').length?s.tk.filter(x=>x.status!=='closed').slice(-5).reverse().map(x=>`<div class="row between" style="padding:11px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x.id)}</b><div class="muted micro">${esc(x.area)} · ${esc(x.note)}</div></div>${statusPill(x.status)}</div>`).join(''):'<div class="muted small" style="padding:12px 0">ไม่มีงานค้างในช่วงเวลาที่เลือก</div>'}</div><button class="btn outline full" onclick="go('history')">ดูประวัติการตรวจทั้งหมด →</button>${dashboardPhotoGallery(s.rec)}`}
+function dashboard(){let s=summary();let options=`<option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}`;let bars=BUILDINGS.filter(x=>ui.filterBuilding==='all'||x.id===ui.filterBuilding).map(x=>{let rec=s.rec.filter(z=>sameBuilding(z,x.id)),arr=rec.flatMap(flatResults),pass=arr.filter(z=>z.status==='pass').length,pct=arr.length?Math.round(pass/arr.length*100):0;return `<div class="barline"><span class="label">${esc(x.name)}</span><div class="rail"><div class="fill" style="width:${pct}%"></div></div><span class="value">${arr.length?pct+'%':'–'}</span></div>`}).join('');return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="makeReport()">↓ สรุปรายงาน</button></div></div><p class="muted small" style="margin:4px 0 15px">ภาพรวมผลตรวจย้อนหลัง สำหรับหัวหน้างานและผู้บริหาร</p><div class="grid2" style="margin-bottom:12px"><div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()">${options}</select></div><div class="field"><label>ช่วงเวลา</label><select class="select" onchange="ui.period=this.value;render()">${[['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']].map(([v,l])=>`<option value="${v}" ${ui.period===v?'selected':''}>${l}</option>`).join('')}</select></div></div><div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">รายการแจ้งซ่อม</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div><div class="card" style="margin-top:12px"><h2>สัดส่วนผลการตรวจ</h2><div class="statrow" style="margin:15px 0"><div class="donut" style="--pct:${s.rate}%"><div class="inside"><span style="font-size:25px;font-weight:700">${s.rate}%</span><span class="muted micro">ผ่านเกณฑ์</span></div></div><div><div class="small" style="margin-bottom:9px"><span class="statusdot good"></span>ผ่านเกณฑ์ <b style="float:right">${s.pass}</b></div><div class="small" style="margin-bottom:9px"><span class="statusdot bad"></span>ไม่ผ่านเกณฑ์ <b style="float:right">${s.fail}</b></div><div class="small"><span class="statusdot warn"></span>แจ้งซ่อม <b style="float:right">${s.repair}</b></div></div></div><div class="muted micro">คิดจากจำนวนจุดตรวจหลักที่บันทึก ไม่ใช่จำนวนเกณฑ์ข้อย่อย</div></div><div class="card"><h2>อัตราผ่านเกณฑ์แยกอาคาร</h2><div style="margin-top:14px">${bars}</div></div><div class="card"><div class="row between"><h2>รายการที่ต้องติดตาม</h2><span class="pill warn">${s.tk.filter(x=>x.status!=='closed').length} ค้าง</span></div>${s.tk.filter(x=>x.status!=='closed').length?s.tk.filter(x=>x.status!=='closed').slice(-5).reverse().map(x=>`<div class="row between" style="padding:11px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x.id)}</b><div class="muted micro">${esc(x.area)} · ${esc(x.note)}</div></div>${statusPill(x.status)}</div>`).join(''):'<div class="muted small" style="padding:12px 0">ไม่มีงานค้างในช่วงเวลาที่เลือก</div>'}</div><button class="btn outline full" onclick="go('history')">ดูประวัติการตรวจทั้งหมด →</button>`}
 function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div></div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
-function settings(){return `<button class="back" onclick="go('home')">‹ กลับหน้าแรก</button><h1>ตั้งค่าผู้ตรวจ</h1><p class="muted small" style="margin:5px 0 16px">ระบบนี้ใช้สำหรับหัวหน้าแม่บ้านเท่านั้น เลือกชื่อก่อนตรวจ</p><div class="card"><h2 style="margin-bottom:12px">หัวหน้าแม่บ้าน 3 คน</h2>${db.inspectors.map((n,i)=>`<div class="field" style="margin-bottom:12px"><label>ผู้ตรวจคนที่ ${i+1}</label><input class="input" id="inspector-${i}" maxlength="80" value="${esc(n)}"></div>`).join('')}<button class="btn full" onclick="saveInspectors()">บันทึกรายชื่อ</button></div><div class="card"><b>เลือกผู้ตรวจประจำรอบ</b><div style="margin-top:10px"><select class="select" onchange="db.activeInspector=Number(this.value);save();render()">${db.inspectors.map((n,i)=>`<option value="${i}" ${db.activeInspector===i?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div><div class="card"><b>ข้อมูลทดสอบ</b><p class="muted small" style="margin:6px 0 12px">รายการอาคาร ชั้น และจุดตรวจมาจาก Google Sheets / Building Zone ส่วนรูปภาพเก็บใน Google Drive ที่จำกัดสิทธิ์</p><button class="btn outline full" onclick="resetAll()">ล้างข้อมูลทดสอบทั้งหมด</button></div>`}
+function settings(){return `<button class="back" onclick="go('home')">‹ กลับหน้าแรก</button><h1>ตั้งค่าผู้ตรวจ</h1><p class="muted small" style="margin:5px 0 16px">ระบบนี้ใช้สำหรับหัวหน้าแม่บ้านเท่านั้น เลือกชื่อก่อนตรวจ</p><div class="card"><h2 style="margin-bottom:12px">หัวหน้าแม่บ้าน 3 คน</h2>${db.inspectors.map((n,i)=>`<div class="field" style="margin-bottom:12px"><label>ผู้ตรวจคนที่ ${i+1}</label><input class="input" id="inspector-${i}" maxlength="80" value="${esc(n)}"></div>`).join('')}<button class="btn full" onclick="saveInspectors()">บันทึกรายชื่อ</button></div><div class="card"><b>เลือกผู้ตรวจประจำรอบ</b><div style="margin-top:10px"><select class="select" onchange="db.activeInspector=Number(this.value);save();render()">${db.inspectors.map((n,i)=>`<option value="${i}" ${db.activeInspector===i?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div><div class="card"><b>ข้อมูลทดสอบ</b><p class="muted small" style="margin:6px 0 12px">รายการอาคาร ชั้น และจุดตรวจมาจาก Google Sheets / Building Zone ส่วนรูปภาพยังเก็บใน Browser</p><button class="btn outline full" onclick="resetAll()">ล้างข้อมูลทดสอบทั้งหมด</button></div>`}
 function saveInspectors(){let vals=db.inspectors.map((_,i)=>$id('inspector-'+i).value.trim());if(vals.some(x=>!x)){notify('กรุณาระบุชื่อครบทั้ง 3 คน');return}db.inspectors=vals;save();notify('บันทึกรายชื่อแล้ว');render()}
 function resetAll(){if(!confirm('ต้องการล้างข้อมูลตรวจ รูปภาพ และประวัติทั้งหมดใน Browser นี้ใช่ไหม?'))return;db=structuredClone(base);save();ui.page='home';render();notify('ล้างข้อมูลเรียบร้อย')}
 function makeReport(){let s=summary(),period=ui.period==='all'?'ทั้งหมด':ui.period+' วันล่าสุด',building=ui.filterBuilding==='all'?'ทุกอาคาร':BUILDINGS.find(x=>x.id===ui.filterBuilding)?.name;const rows=s.rec.slice().reverse().map(x=>{let r=flatResults(x);return `<tr><td>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} / ${esc(x.floor)}</td><td>${date(x.finishedAt)}</td><td>${esc(x.inspector)}</td><td>${r.filter(z=>z.status==='pass').length}</td><td>${r.filter(z=>z.status==='fail').length}</td><td>${r.filter(z=>z.status==='repair').length}</td></tr>`}).join('');$id('report').innerHTML=`<div class="rp-title"><h1>CleanSpace – สรุปผลตรวจความสะอาด</h1><div>${esc(building)} · ${esc(period)} · วันที่ออกรายงาน ${date(now())}</div></div><h2 style="margin-top:15px">ภาพรวม</h2><p>รอบตรวจ ${s.rec.length} | ผ่านเกณฑ์ ${s.pass} จุด | ไม่ผ่านเกณฑ์ ${s.fail} จุด | แจ้งซ่อม ${s.repair} จุด | อัตราผ่าน ${s.rate}%</p><h2 style="margin-top:15px">ประวัติรอบตรวจ</h2><table><thead><tr><th>อาคาร / ชั้น</th><th>วันที่</th><th>ผู้ตรวจ</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th>แจ้งซ่อม</th></tr></thead><tbody>${rows||'<tr><td colspan="6">ไม่มีข้อมูล</td></tr>'}</tbody></table><h2>รายการติดตาม</h2><table><thead><tr><th>เลขที่</th><th>จุดตรวจ</th><th>ปัญหา</th><th>สถานะ</th></tr></thead><tbody>${s.tk.map(t=>`<tr><td>${esc(t.id)}</td><td>${esc(t.area)}</td><td>${esc(t.note)}</td><td>${t.status==='closed'?'ปิดแล้ว':'อยู่ระหว่างติดตาม'}</td></tr>`).join('')||'<tr><td colspan="4">ไม่มีรายการ</td></tr>'}</tbody></table><p style="margin-top:30px;font-size:10px">รายงานนี้สร้างจากข้อมูลล่าสุดใน Browser หลังการซิงก์ Google Sheets</p>`;window.print()}
 render();
-setTimeout(loadCloud,300)
+if(CLOUD_API_URL) setTimeout(loadCloud,300);else{MAPPING_STATE='error';MAPPING_MESSAGE='ยังไม่ได้ตั้งค่า Apps Script URL';render()}
 </script></body></html>
