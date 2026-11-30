@@ -39,6 +39,11 @@ function cloudPost(msg){
     .catch(e=>console.warn('CleanSpace cloud connection error:',e));
   // no-cors cannot confirm backend success. Verify the row in Sheets or reload Cloud.
 }
+// Repair requests are read from the separate Google Form response spreadsheet.
+let repairRequests=[];
+let repairDataAvailable=false;
+let repairDataError='';
+let repairFilters={status:'all',type:'all',building:'all',query:''};
 let cloudLoading=false;
 function loadCloud(){
   if (!CLOUD_API_URL || cloudLoading) return;
@@ -55,6 +60,9 @@ function loadCloud(){
     db.completed=merged(db.completed,response.completed||[]);
     db.tickets=merged(db.tickets,response.tickets||[]);
     db.actions=merged(db.actions,response.actions||[]);
+    repairRequests=Array.isArray(response.repairRequests)?response.repairRequests:[];
+    repairDataAvailable=response.repairDataAvailable===true;
+    repairDataError=String(response.repairDataError||'');
     for(const k of Object.keys(db.drafts)){const d=db.drafts[k];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay()||completedToday(d.building,d.floor))delete db.drafts[k]}
     save();render();notify(MAPPING_STATE==='ready'?'โหลดข้อมูลและ Building Zone จาก Google Sheets แล้ว':MAPPING_MESSAGE);
   };
@@ -261,7 +269,70 @@ function finishFloor(){
  delete db.drafts[k];db.logs.push({at:now(),description:`บันทึกผล ${b().name} ชั้น ${ui.floor} โดย ${record.inspector}`});
  if(save()){cloudPost({operation:'inspection',record,tickets:db.tickets.filter(t=>t.inspectionId===record.id),actions:db.actions.filter(t=>t.inspectionId===record.id)});ui.page='floors';render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets (โปรดตรวจยืนยันที่ Sheet)')}
 }
-function tickets(){const all=[...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].sort((x,y)=>y.createdAt.localeCompare(x.createdAt));const arr=all.filter(x=>ui.ticketFilter==='all'||(ui.ticketFilter==='open'?x.status!=='closed':x.kind===ui.ticketFilter));return `<h1>ติดตามงาน</h1><p class="muted small" style="margin:5px 0 15px">รายการไม่ผ่านเกณฑ์และแจ้งซ่อม พร้อมประวัติการแก้ไข</p><div class="tabs" style="margin-bottom:14px">${[['all','ทั้งหมด'],['open','ยังไม่ปิด'],['clean','แก้ไขความสะอาด'],['repair','แจ้งซ่อม']].map(([v,l])=>`<button class="tab ${ui.ticketFilter===v?'active':''}" onclick="ui.ticketFilter='${v}';render()">${l}</button>`).join('')}</div>${arr.length?arr.map(x=>`<button class="listitem" onclick="ui.selectedTicket='${x.kind}|${x.id}';go('ticket')"><span class="circle">${x.kind==='repair'?'🔧':'🧹'}</span><span class="body"><span class="row between"><b>${esc(x.id)}</b>${statusPill(x.status)}</span><div style="font-size:12px;margin:5px 0">${esc(x.area)} · ${esc(x.note)}</div><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} ชั้น ${esc(x.floor)} · ${date(x.createdAt)}</div></span><span class="chev">›</span></button>`).join(''):'<div class="card empty"><div class="big">🛠️</div>ไม่มีรายการในหมวดนี้</div>'}`}
+// Repair dashboard: read-only view of Form responses (B,C,D,E,F,G,H,J,K).
+// Status dropdowns are VIEW FILTERS only; they never write to the source spreadsheet.
+function repairStatus(raw){
+  const s=norm(raw).replace(/[-_]+/g,' ');
+  if(['close','closed','completed','done','ปิดงาน','ปิดแล้ว','เสร็จสิ้น'].includes(s))return 'Close';
+  if(['in progress','inprogress','open','pending','กำลังดำเนินการ','อยู่ระหว่างดำเนินการ'].includes(s))return 'In progress';
+  return 'Other';
+}
+function repairDate(value){
+  if(!value)return 'ไม่ระบุวันที่';
+  const d=new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toLocaleString('th-TH',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'}) : esc(value);
+}
+function repairFilterChange(field,value){
+  repairFilters[field]=value;
+  // only update repair view, no request to Google Sheet
+  const pos=window.scrollY;
+  $id('content').innerHTML=tickets();
+  window.scrollTo(0,pos);
+}
+function repairFieldOptions(items,field,label){
+  const values=[...new Set(items.map(x=>String(x[field]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
+  const selected=repairFilters[field];
+  return `<div class="field"><label>${label}</label><select class="select" onchange="repairFilterChange('${field}',this.value)"><option value="all">ทั้งหมด</option>${values.map(x=>`<option value="${esc(x)}" ${selected===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
+}
+function tickets(){
+  const all=repairRequests;
+  const count=(s)=>all.filter(x=>repairStatus(x.status)===s).length;
+  const items=all.filter(x=>
+    (repairFilters.status==='all'||repairStatus(x.status)===repairFilters.status)&&
+    (repairFilters.type==='all'||String(x.type||'')===repairFilters.type)&&
+    (repairFilters.building==='all'||String(x.building||'')===repairFilters.building)&&
+    (!repairFilters.query||[x.job,x.type,x.building,x.floor,x.note,x.name].join(' ').toLowerCase().includes(repairFilters.query.toLowerCase()))
+  ).sort((a,b)=>String(b.reportedAt||'').localeCompare(String(a.reportedAt||'')));
+  return `<div class="row between" style="margin-bottom:5px"><h1>แจ้งซ่อม</h1><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button></div>
+  <p class="muted small" style="margin:5px 0 14px">ข้อมูลรายการแจ้งซ่อมจาก Google Form · แสดงผลแบบอ่านอย่างเดียว</p>
+  ${!repairDataAvailable?`<div class="notice warnnotice" style="margin-bottom:12px">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้ กรุณาตรวจสิทธิ์ Google Sheet และการ Deploy Apps Script')}</div>`:''}
+  <div class="kpis" style="margin-bottom:14px">
+    <div class="kpi"><div class="caption">รายการแจ้งซ่อมทั้งหมด</div><div class="num">${all.length}</div></div>
+    <div class="kpi"><div class="caption">In progress</div><div class="num" style="color:var(--warn)">${count('In progress')}</div></div>
+    <div class="kpi"><div class="caption">Close</div><div class="num" style="color:var(--good)">${count('Close')}</div></div>
+    <div class="kpi"><div class="caption">สถานะอื่น / ไม่ระบุ</div><div class="num">${count('Other')}</div></div>
+  </div>
+  <div class="card">
+    <h3 style="margin-bottom:11px">ค้นหาและกรองรายการ</h3>
+    <div class="grid2">
+      <div class="field"><label>สถานะงาน</label><select class="select" onchange="repairFilterChange('status',this.value)">${[['all','ทุกสถานะ'],['In progress','In progress'],['Close','Close'],['Other','อื่น ๆ / ไม่ระบุ']].map(([v,l])=>`<option value="${v}" ${repairFilters.status===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      ${repairFieldOptions(all,'type','ประเภทงาน')}
+      ${repairFieldOptions(all,'building','อาคาร')}
+      <div class="field"><label>ค้นหา</label><input class="input" value="${esc(repairFilters.query)}" placeholder="งานที่แจ้ง / ชั้น / หมายเหตุ" oninput="repairFilters.query=this.value;" onkeydown="if(event.key==='Enter'){event.preventDefault();repairFilterChange('query',this.value)}"></div>
+    </div><button class="btn secondary sm full" style="margin-top:10px" onclick="repairFilterChange('query',document.querySelector('#content input.input').value)">ค้นหารายการ</button>
+  </div>
+  <div class="row between" style="margin:15px 0 11px"><h2>รายการแจ้งซ่อม (${items.length})</h2><span class="pill teal">ข้อมูลจาก Sheet</span></div>
+  ${items.length?items.map(x=>{
+     const st=repairStatus(x.status);
+     return `<div class="card" style="padding:15px">
+       <div class="row between" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="muted micro">${repairDate(x.reportedAt)}</div><h3 style="margin:5px 0;overflow-wrap:anywhere">${esc(x.job||'ไม่ระบุงานที่แจ้ง')}</h3></div><span class="pill ${st==='Close'?'good':st==='In progress'?'warn':''}">${st==='Other'?esc(x.status||'ไม่ระบุสถานะ'):st}</span></div>
+       <div class="rowwrap" style="margin:9px 0"><span class="pill teal">${esc(x.building||'ไม่ระบุอาคาร')}</span><span class="pill">ชั้น ${esc(x.floor||'-')}</span><span class="pill">${esc(x.type||'ไม่ระบุประเภท')}</span></div>
+       <div class="small" style="line-height:1.9"><b>ผู้แจ้ง:</b> ${esc(x.name||'-')} <span class="muted">· โทร ${esc(x.phone||'-')}</span></div>
+       ${x.note?`<div class="small" style="margin-top:5px"><b>หมายเหตุ:</b> ${esc(x.note)}</div>`:''}
+     </div>`;
+  }).join(''):'<div class="card empty">ไม่มีรายการที่ตรงกับตัวกรอง</div>'}
+  `;
+}
 function statusPill(v){const m={open:['รอแก้ไข','bad'],submitted:['แจ้งแล้ว (จำลอง)','warn'],acknowledged:['รับเรื่อง','teal'],inprogress:['กำลังดำเนินการ','warn'],verification:['รอตรวจยืนยัน','teal'],closed:['ปิดงานแล้ว','good']};let x=m[v]||[v,''];return `<span class="pill ${x[1]}">${x[0]}</span>`}function selectedItem(){let [kind,id]=(ui.selectedTicket||'|').split('|');return {kind,obj:(kind==='repair'?db.tickets:db.actions).find(x=>x.id===id)}}
 function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?`<img class="photo" src="${x.before}" alt="ก่อนแก้ไข">`:'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?`<img class="photo" src="${x.after}" alt="หลังแก้ไข">`:'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" capture="environment" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
 async function updateTicket(){let {obj:x}=selectedItem();if(!x)return;const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}if(file){try{x.after=await resizePhoto(file)}catch(e){notify('ไม่สามารถอ่านรูปภาพ');return}}if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}x.status=status;x.history.push({at:now(),description:`อัปเดตสถานะเป็น ${status.replace('inprogress','กำลังดำเนินการ').replace('verification','รอตรวจยืนยัน').replace('closed','ปิดงาน')}${note?' · '+note:''}`});if(save()){let {kind}=selectedItem();cloudPost({operation:'issue',kind,issue:x});render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets')}}
