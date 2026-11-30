@@ -32,6 +32,20 @@
 .repair-page-btn:disabled{opacity:.3;cursor:not-allowed}
 .repair-ellipsis{padding:0 2px;color:var(--muted)}
 #repair-list-heading{scroll-margin-top:120px}
+/* Home: render at once; mapping data loads in the background. */
+.home-step-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0 0}
+.home-step{padding:11px 10px;border:1px solid #ffffff4a;border-radius:13px;background:#ffffff1b;min-height:81px}
+.home-step-number{display:inline-grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#ffffff32;font-size:11px;font-weight:700;margin-bottom:5px}
+.home-step-label{display:block;font-size:12px;font-weight:600;line-height:1.4}
+.home-step-note{display:block;color:#e4ffff;font-size:10px;line-height:1.5;margin-top:3px}
+.home-sync{display:flex;align-items:center;gap:8px;font-size:11px;color:#647f87;margin:10px 0 12px}
+.home-sync-dot{width:7px;height:7px;border-radius:50%;background:var(--mint);flex:0 0 7px}
+.home-sync-dot.loading{background:#e4ab54;animation:homepulse 1.3s infinite}
+.home-sync-dot.offline{background:var(--bad)}
+@keyframes homepulse{50%{opacity:.35}}
+.home-placeholder{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px}
+.home-placeholder-line{height:12px;width:68%;border-radius:8px;background:#e6f1f0;margin:7px 0}
+.home-placeholder-line.short{width:43%}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script>
 'use strict';
@@ -56,17 +70,35 @@ const REPAIR_PAGE_SIZE=10;
 let repairPage=1;
 let cloudLoading=false;
 function loadCloud(){
-  if (!CLOUD_API_URL || cloudLoading) return;
-  cloudLoading=true;
-  const name='csCloud'+Date.now()+Math.floor(Math.random()*99999);
+  if(!CLOUD_API_URL||cloudLoading)return;
+  cloudLoading=true;cloudError='';
+  const callbackName='csCloud'+Date.now()+Math.floor(Math.random()*99999);
   const tag=document.createElement('script');
-  const clear=()=>{cloudLoading=false;delete window[name];tag.remove()};
-  const timeout=setTimeout(()=>{clear();MAPPING_STATE='error';MAPPING_MESSAGE='โหลด Building Zone ไม่สำเร็จ (หมดเวลา)';render();notify(MAPPING_MESSAGE)},15000);
-  window[name]=(response)=>{
-    clearTimeout(timeout);clear();
-    if(!response || !response.ok){MAPPING_STATE='error';MAPPING_MESSAGE='Google Sheets ยังไม่พร้อม: '+(response?.error||'ไม่ทราบสาเหตุ');render();notify(MAPPING_MESSAGE);return}
+  let timer;
+  function cleanup(){clearTimeout(timer);cloudLoading=false;try{delete window[callbackName]}catch(err){}tag.remove()}
+  function fail(message){
+    cleanup();cloudError=message;
+    // Keep the last successfully loaded building list instead of replacing Home with an error page.
+    if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=message}
+    if(ui.page==='home'||ui.page==='buildings')render();
+    notify(message);
+  }
+  window[callbackName]=(response)=>{
+    cleanup();
+    if(!response||!response.ok){
+      cloudError='Google Sheets ยังไม่พร้อม: '+(response?.error||'ไม่ทราบสาเหตุ');
+      if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=cloudError}
+      if(ui.page==='home'||ui.page==='buildings')render();notify(cloudError);return;
+    }
+    try{
+      applyBuildingZones(response.buildingZones);
+      cacheBuildingZones(response.buildingZones);
+      cloudError='';cloudReady=true;
+    }catch(err){
+      cloudError='ข้อมูล Building Zone ไม่ถูกต้อง: '+err.message;
+      if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=cloudError}
+    }
     function merged(a,b){const m=new Map(a.map(x=>[x.id,x]));for(const x of b){let prev=m.get(x.id);if(!prev||(x.history?.length||0)>=(prev.history?.length||0))m.set(x.id,x)}return Array.from(m.values())}
-    try{applyBuildingZones(response.buildingZones)}catch(e){MAPPING_STATE='error';MAPPING_MESSAGE='โหลด Mapping ไม่ได้: '+e.message;}
     db.completed=merged(db.completed,response.completed||[]);
     db.tickets=merged(db.tickets,response.tickets||[]);
     db.actions=merged(db.actions,response.actions||[]);
@@ -75,10 +107,12 @@ function loadCloud(){
     repairDataAvailable=response.repairDataAvailable===true;
     repairDataError=String(response.repairDataError||'');
     for(const k of Object.keys(db.drafts)){const d=db.drafts[k];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay()||completedToday(d.building,d.floor))delete db.drafts[k]}
-    save();render();notify(MAPPING_STATE==='ready'?'โหลดข้อมูลและ Building Zone จาก Google Sheets แล้ว':MAPPING_MESSAGE);
+    save();render();
+    if(cloudError)notify(cloudError);
   };
-  tag.onerror=()=>{clearTimeout(timeout);clear();MAPPING_STATE='error';MAPPING_MESSAGE='ไม่สามารถเชื่อม Building Zone ได้';render();notify(MAPPING_MESSAGE)};
-  tag.src=CLOUD_API_URL+'?action=load&callback='+name+'&_='+Date.now();
+  timer=setTimeout(()=>fail('เชื่อมต่อ Google Sheets ไม่สำเร็จ · สามารถลองซิงก์ใหม่ได้'),15000);
+  tag.onerror=()=>fail('ไม่สามารถเชื่อม Google Sheets ได้ · กรุณาลองซิงก์ใหม่');
+  tag.src=CLOUD_API_URL+'?action=load&callback='+callbackName+'&_='+Date.now();
   document.head.appendChild(tag);
 }
 
@@ -100,6 +134,30 @@ let BUILDINGS=[];
 let MAPPING_STATE='loading';
 let MAPPING_MESSAGE='กำลังอ่านข้อมูล Building Zone จาก Google Sheets';
 let mappingRows=[];
+const MAPPING_CACHE_KEY='cleanspace_building_zone_cache_v1';
+let cloudReady=false;
+let cloudError='';
+function restoreBuildingZoneCache(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(MAPPING_CACHE_KEY)||'null');
+    if(saved && Array.isArray(saved.rows) && saved.rows.length){
+      applyBuildingZones(saved.rows);
+      MAPPING_MESSAGE='แสดงข้อมูลอาคารที่โหลดไว้ล่าสุด';
+      return true;
+    }
+  }catch(err){console.warn('Building Zone cache not available:',err)}
+  return false;
+}
+function cacheBuildingZones(rows){
+  try{localStorage.setItem(MAPPING_CACHE_KEY,JSON.stringify({rows,savedAt:new Date().toISOString()}))}
+  catch(err){console.warn('Cannot cache Building Zone:',err)}
+}
+function homeSyncLabel(){
+  if(cloudError)return BUILDINGS.length?'แสดงข้อมูลอาคารที่โหลดไว้ล่าสุด · ซิงก์ไม่สำเร็จ':'ยังโหลดข้อมูลอาคารไม่ได้ · กรุณาลองซิงก์อีกครั้ง';
+  if(cloudLoading)return BUILDINGS.length?'กำลังอัปเดตข้อมูลเบื้องหลัง':'กำลังดึงรายชื่ออาคาร';
+  return cloudReady?'ข้อมูลอัปเดตแล้ว':BUILDINGS.length?'แสดงรายชื่ออาคารที่โหลดไว้ล่าสุด':'กำลังเตรียมข้อมูลอาคาร';
+}
+
 function norm(s){return String(s??'').trim().replace(/\s+/g,' ').toLowerCase()}
 function typeFor(point){
  const n=norm(point);
@@ -171,7 +229,34 @@ function nav(){
     .map(([p,ico,label])=>`<button class="navbtn ${ui.page===p?'active':''}" onclick="go('${p}')"><span class="ico">${ico}</span>${label}</button>`).join('');
 }
 function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history,settings:settings})[ui.page]();window.scrollTo({top:0,behavior:'instant'})}function go(p){ui.page=p;render()}function gotoFloor(building,floorIndex){ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas')}function gotoArea(area){ui.area=area;go('checklist')}
-function home(){if(MAPPING_STATE!=='ready')return `<h1>CleanSpace</h1><p class="muted small" style="margin:10px 0">ระบบตรวจความสะอาด</p>${mappingNotice()}`;const today=new Date().toDateString();const cs=db.completed.filter(x=>thaiDay(x.finishedAt)===thaiDay());const total=cs.length;const failed=cs.reduce((n,x)=>n+flatResults(x).filter(r=>r.status==='fail').length,0);const open=repairRequests.filter(x=>repairStatus(x.status)==='In progress').length;return `<div class="row between" style="margin-bottom:14px"><div><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${esc(inspectName())}</h1><div class="muted small">${date(now())} · พร้อมตรวจความสะอาด</div></div><button class="btn secondary sm" onclick="go('settings')">⚙️ ตั้งค่า</button></div><div class="card hero"><div class="small">ภาพรวมการตรวจวันนี้</div><h1 style="font-size:27px;margin:7px 0">ตรวจงานให้ครบทุกจุด</h1><div class="muted small">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด · แนบรูป</div><button class="btn" style="margin-top:18px;background:white;color:var(--teal)" onclick="go('buildings')">เริ่มตรวจความสะอาด →</button></div><div class="kpis"><div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div><div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div><div class="kpi"><span class="symbol">🔧</span><div class="num" style="color:var(--warn)">${open}</div><div class="caption">แจ้งซ่อมที่ยังไม่ปิด</div></div><div class="kpi"><span class="symbol">🏢</span><div class="num">${BUILDINGS.length}</div><div class="caption">อาคารในระบบ</div></div></div><div class="sectiontop"><h2>อาคารที่ต้องตรวจ</h2><button class="linkbtn" onclick="go('buildings')">ดูทั้งหมด →</button></div>${BUILDINGS.slice(0,3).map(buildingCard).join('')}<div class="sectiontop"><h2>กิจกรรมล่าสุด</h2><button class="linkbtn" onclick="go('history')">ประวัติทั้งหมด →</button></div>${db.completed.length?db.completed.slice(-3).reverse().map(x=>`<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill good">ตรวจครบ</span></div><div class="muted small" style="margin-top:5px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}</div></div>`).join(''):'<div class="card empty"><div class="big">🗂️</div>ยังไม่มีประวัติการตรวจ เริ่มจากเลือกอาคารได้เลย</div>'}`}
+function home(){
+  const cs=db.completed.filter(x=>x.finishedAt&&thaiDay(x.finishedAt)===thaiDay());
+  const total=cs.length;
+  const failed=cs.reduce((n,x)=>n+flatResults(x).filter(r=>r.status==='fail').length,0);
+  const open=repairRequests.filter(x=>repairStatus(x.status)==='In progress').length;
+  const statusClass=cloudError?'offline':cloudLoading?'loading':'';
+  const buildingList=BUILDINGS.length?BUILDINGS.map(buildingCard).join(''):
+    `<div class="home-placeholder" aria-label="กำลังโหลดข้อมูลอาคาร"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>
+     <div class="home-placeholder" aria-hidden="true"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>`;
+  return `<div class="row between" style="margin-bottom:14px"><div><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${esc(inspectName())}</h1><div class="muted small">${date(now())} · พร้อมตรวจความสะอาด</div></div><button class="btn secondary sm" onclick="go('settings')">⚙️ ตั้งค่า</button></div>
+    <div class="card hero"><div class="small">ภาพรวมการตรวจวันนี้</div><h1 style="font-size:27px;margin:7px 0">ตรวจงานให้ครบทุกจุด</h1><div class="muted small">ตรวจความสะอาดง่าย ๆ ใน 4 ขั้นตอน</div>
+      <div class="home-step-grid">
+        <div class="home-step"><span class="home-step-number">1</span><span class="home-step-label">🏢 เลือกอาคาร</span><span class="home-step-note">เลือกพื้นที่รับผิดชอบ</span></div>
+        <div class="home-step"><span class="home-step-number">2</span><span class="home-step-label">▦ เลือกชั้น</span><span class="home-step-note">ระบุชั้นที่จะตรวจ</span></div>
+        <div class="home-step"><span class="home-step-number">3</span><span class="home-step-label">✓ เลือกผลตรวจ</span><span class="home-step-note">ตรวจแต่ละจุดตามเกณฑ์</span></div>
+        <div class="home-step"><span class="home-step-number">4</span><span class="home-step-label">📷 แนบรูปและบันทึก</span><span class="home-step-note">บันทึกผลเมื่อข้อมูลครบ</span></div>
+      </div>
+      <button class="btn" style="margin-top:18px;background:white;color:var(--teal)" onclick="go('buildings')">เริ่มตรวจความสะอาด →</button></div>
+    <div class="kpis">
+      <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
+      <div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div>
+      <div class="kpi"><span class="symbol">🔧</span><div class="num" style="color:var(--warn)">${repairDataAvailable?open:'–'}</div><div class="caption">แจ้งซ่อมที่ยังไม่ปิด</div></div>
+      <div class="kpi"><span class="symbol">🏢</span><div class="num">${BUILDINGS.length||'–'}</div><div class="caption">อาคารในระบบ</div></div>
+    </div>
+    <div class="sectiontop"><h2>อาคารที่ต้องตรวจ</h2><span class="pill teal">${BUILDINGS.length?BUILDINGS.length+' อาคาร':'กำลังโหลด'}</span></div>
+    <div class="home-sync"><span class="home-sync-dot ${statusClass}"></span><span>${esc(homeSyncLabel())}</span>${cloudError?'<button class="linkbtn" onclick="loadCloud()">ลองใหม่</button>':''}</div>
+    ${buildingList}`;
+}
 function buildingCard(x){
   const total=x.floors.length;
   const done=x.floors.filter(f=>Boolean(completedToday(x.id,f))).length;
@@ -409,6 +494,9 @@ function settings(){return `<button class="back" onclick="go('home')">‹ กล
 function saveInspectors(){let vals=db.inspectors.map((_,i)=>$id('inspector-'+i).value.trim());if(vals.some(x=>!x)){notify('กรุณาระบุชื่อครบทั้ง 3 คน');return}db.inspectors=vals;save();notify('บันทึกรายชื่อแล้ว');render()}
 function resetAll(){if(!confirm('ต้องการล้างข้อมูลตรวจ รูปภาพ และประวัติทั้งหมดใน Browser นี้ใช่ไหม?'))return;db=structuredClone(base);save();ui.page='home';render();notify('ล้างข้อมูลเรียบร้อย')}
 function makeReport(){let s=summary(),period=ui.period==='all'?'ทั้งหมด':ui.period+' วันล่าสุด',building=ui.filterBuilding==='all'?'ทุกอาคาร':BUILDINGS.find(x=>x.id===ui.filterBuilding)?.name;const rows=s.rec.slice().reverse().map(x=>{let r=flatResults(x);return `<tr><td>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} / ${esc(x.floor)}</td><td>${date(x.finishedAt)}</td><td>${esc(x.inspector)}</td><td>${r.filter(z=>z.status==='pass').length}</td><td>${r.filter(z=>z.status==='fail').length}</td><td>${r.filter(z=>z.status==='repair').length}</td></tr>`}).join('');$id('report').innerHTML=`<div class="rp-title"><h1>CleanSpace – สรุปผลตรวจความสะอาด</h1><div>${esc(building)} · ${esc(period)} · วันที่ออกรายงาน ${date(now())}</div></div><h2 style="margin-top:15px">ภาพรวม</h2><p>รอบตรวจ ${s.rec.length} | ผ่านเกณฑ์ ${s.pass} จุด | ไม่ผ่านเกณฑ์ ${s.fail} จุด | แจ้งซ่อม ${s.repair} จุด | อัตราผ่าน ${s.rate}%</p><h2 style="margin-top:15px">ประวัติรอบตรวจ</h2><table><thead><tr><th>อาคาร / ชั้น</th><th>วันที่</th><th>ผู้ตรวจ</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th>แจ้งซ่อม</th></tr></thead><tbody>${rows||'<tr><td colspan="6">ไม่มีข้อมูล</td></tr>'}</tbody></table><h2>รายการติดตาม</h2><table><thead><tr><th>เลขที่</th><th>จุดตรวจ</th><th>ปัญหา</th><th>สถานะ</th></tr></thead><tbody>${s.tk.map(t=>`<tr><td>${esc(t.id)}</td><td>${esc(t.area)}</td><td>${esc(t.note)}</td><td>${t.status==='closed'?'ปิดแล้ว':'อยู่ระหว่างติดตาม'}</td></tr>`).join('')||'<tr><td colspan="4">ไม่มีรายการ</td></tr>'}</tbody></table><p style="margin-top:30px;font-size:10px">รายงานนี้สร้างจากข้อมูลล่าสุดใน Browser หลังการซิงก์ Google Sheets</p>`;window.print()}
+restoreBuildingZoneCache();
 render();
-if(CLOUD_API_URL) setTimeout(loadCloud,300);else{MAPPING_STATE='error';MAPPING_MESSAGE='ยังไม่ได้ตั้งค่า Apps Script URL';render()}
+if(CLOUD_API_URL){setTimeout(loadCloud,0)}
+else {cloudError='ยังไม่ได้ตั้งค่า Apps Script URL';if(ui.page==='home')render()}
+
 </script></body></html>
