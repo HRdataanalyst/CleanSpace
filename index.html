@@ -286,7 +286,7 @@ function home(){
     `<div class="home-placeholder" aria-label="กำลังโหลดข้อมูลอาคาร"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>
      <div class="home-placeholder" aria-hidden="true"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>`;
   return `<div class="row between" style="margin-bottom:14px"><div><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${esc(inspectName())}</h1><div class="muted small">${date(now())} · พร้อมตรวจความสะอาด</div></div><button class="btn secondary sm" onclick="go('settings')">⚙️ ตั้งค่า</button></div>
-    <div class="card hero"><div class="small">ภาพรวมการตรวจวันนี้</div><h1 style="font-size:27px;margin:7px 0">ตรวจงานให้ครบทุกจุด</h1><div class="muted small" style="line-height:1.85;margin-top:7px">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด → แนบรูป</div><button class="btn" style="margin-top:18px;background:white;color:var(--teal)" onclick="go('buildings')">เริ่มตรวจความสะอาด →</button></div>
+    <div class="card hero"><div class="small">ภาพรวมการตรวจวันนี้</div><h1 style="font-size:27px;margin:7px 0">ตรวจความสะอาดประจำวัน</h1><div class="muted small" style="line-height:1.85;margin-top:7px">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด → แนบรูป</div><button class="btn" style="margin-top:18px;background:white;color:var(--teal)" onclick="go('buildings')">เริ่มตรวจความสะอาด →</button></div>
     <div class="kpis">
       <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
       <div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div>
