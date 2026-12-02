@@ -237,7 +237,8 @@ async function retryPendingInspections(){
       delete payload.pendingCloud;
       await cloudPost({operation:'inspection',record:payload});
     }
-    notify('ส่งข้อมูลแล้ว กรุณากด Sync เพื่อยืนยันว่า Google Sheets บันทึกครบ');
+    // A retry only sends the request; keep the pending indicator until Cloud confirms it.
+    // No full-width toast on successful dispatch.
   }catch(err){notify('ส่งข้อมูลไม่สำเร็จ: '+err.message)}
   finally{busySaving=false}
 }
@@ -592,10 +593,12 @@ async function finishFloor(){
       throw Error('บันทึกสถานะรอส่งในเครื่องไม่สำเร็จ');
     }
     delete db.drafts[k];save();
-    ui.page='floors';render();notify('บันทึกในเครื่องแล้ว กำลังส่ง Google Sheets');
+    // Keep the pending-cloud status visible in the floor view; no intrusive toast.
+    ui.page='floors';render();
     const payload=structuredClone(full);delete payload.pendingCloud;
     await cloudPost({operation:'inspection',record:payload});
-    notify('ส่งคำขอแล้ว กด Sync เพื่อตรวจสอบว่า Google Sheets รับข้อมูลแล้ว');
+    // no-cors does not confirm a server-side write. Stay quiet here;
+    // the pending badge is cleared only after a confirmed Cloud load.
     // Do not delete local photos until the cloud read explicitly includes this ID.
   }catch(e){notify('ยังเก็บข้อมูลไว้ในเครื่อง: '+e.message)}
   finally{busySaving=false}
