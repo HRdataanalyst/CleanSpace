@@ -68,6 +68,27 @@
 .clean-chart-legend .legend-dot{width:11px;height:11px}
 .repair-count-pill{background:#DDF3FA;color:#087B98;border:1px solid #BDE7F0}
 @media(max-width:390px){.dashboard-donut{width:140px;height:140px}.dashboard-donut .inside{width:99px;height:99px}.clean-chart-layout{gap:9px}.clean-chart-legend .legend-item{gap:5px;font-size:10px}.clean-chart-legend .legend-item b{font-size:10px;margin-left:2px}}
+
+/* Dashboard layout update: centered donut and 100% stacked building chart */
+.clean-chart-layout{justify-content:center;gap:16px;max-width:370px;margin:20px auto 18px;flex-wrap:nowrap}
+.clean-chart-layout .donut{margin:0;flex:0 0 164px}
+.clean-chart-legend{flex:0 1 auto;min-width:0;gap:15px}
+.clean-chart-legend .legend-item{justify-content:flex-start;gap:6px}
+.clean-chart-legend .legend-item b{margin-left:4px}
+.building-chart-legend{display:flex;justify-content:center;gap:13px;flex-wrap:wrap;margin:15px 0 18px;font-size:10px}
+.building-chart-legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.building-stacked-list{max-width:390px;margin:0 auto}
+.building-stacked-item{margin:0 0 17px}
+.building-stacked-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;gap:8px;font-size:11px}
+.building-stacked-head b{font-size:12px}
+.building-stacked-track{height:15px;background:#e8f1f1;border-radius:999px;display:flex;overflow:hidden;width:100%}
+.building-stacked-track .segment{height:100%;min-width:0}
+.building-stacked-track .segment.pass{background:#04B88B}
+.building-stacked-track .segment.fail{background:#F04D69}
+.building-stacked-track .segment.repair{background:#F5A12C}
+.building-stacked-note{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;font-size:10px;color:var(--muted);margin-top:5px}
+.building-stacked-note .active{color:#3c636a}
+@media(max-width:390px){.clean-chart-layout{gap:12px}.clean-chart-layout .donut{flex-basis:140px}.clean-chart-legend{gap:11px}.building-chart-legend{gap:9px}}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script>
 'use strict';
@@ -527,8 +548,19 @@ function dashboard(){
   const options=`<option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}`;
   const bars=BUILDINGS.filter(x=>ui.filterBuilding==='all'||x.id===ui.filterBuilding).map(x=>{
     const rec=s.rec.filter(z=>sameBuilding(z,x.id)),arr=rec.flatMap(flatResults);
-    const pass=arr.filter(z=>z.status==='pass').length,pct=arr.length?Math.round(pass/arr.length*100):0;
-    return `<div class="barline"><span class="label">${esc(x.name)}</span><div class="rail"><div class="fill" style="width:${pct}%"></div></div><span class="value">${arr.length?pct+'%':'–'}</span></div>`;
+    const total=arr.length;
+    const pass=arr.filter(z=>z.status==='pass').length;
+    const fail=arr.filter(z=>z.status==='fail').length;
+    const repair=arr.filter(z=>z.status==='repair').length;
+    const rate=n=>total?(100*n/total):0;
+    const percent=n=>total?Math.round(rate(n))+'%':'–';
+    return `<div class="building-stacked-item">
+      <div class="building-stacked-head"><b>${esc(x.name)}</b><span class="muted">${total?total+' จุด':'ยังไม่มีผลตรวจ'}</span></div>
+      <div class="building-stacked-track" role="img" aria-label="${esc(x.name)} ผ่านเกณฑ์ ${percent(pass)} ไม่ผ่านเกณฑ์ ${percent(fail)} แจ้งซ่อม ${percent(repair)}">
+        <span class="segment pass" style="width:${rate(pass)}%"></span><span class="segment fail" style="width:${rate(fail)}%"></span><span class="segment repair" style="width:${rate(repair)}%"></span>
+      </div>
+      ${total?`<div class="building-stacked-note"><span class="active">ผ่าน ${percent(pass)}</span><span class="active">ไม่ผ่าน ${percent(fail)}</span><span class="active">แจ้งซ่อม ${percent(repair)}</span></div>`:'<div class="building-stacked-note">ยังไม่มีข้อมูลในช่วงเวลาที่เลือก</div>'}
+    </div>`;
   }).join('');
   const inspectionsTotal=s.pass+s.fail+s.repair;
   const passEnd=inspectionsTotal?s.pass/inspectionsTotal*100:0;
@@ -551,7 +583,7 @@ function dashboard(){
         <div class="clean-chart-legend"><div class="legend-item"><span class="legend-dot" style="background:#04B88B"></span><span class="legend-label">ผ่านเกณฑ์</span><b>${s.pass} · ${pct(s.pass)}</b></div><div class="legend-item"><span class="legend-dot" style="background:#F04D69"></span><span class="legend-label">ไม่ผ่านเกณฑ์</span><b>${s.fail} · ${pct(s.fail)}</b></div><div class="legend-item"><span class="legend-dot" style="background:#F5A12C"></span><span class="legend-label">แจ้งซ่อม</span><b>${s.repair} · ${pct(s.repair)}</b></div></div>
       </div><div class="muted micro">คำนวณจากจุดตรวจหลักที่บันทึก ไม่ใช่จำนวนเกณฑ์ข้อย่อย</div>
     </div>
-    <div class="card"><h2>อัตราผ่านเกณฑ์แยกอาคาร</h2><div style="margin-top:14px">${bars||'<div class="muted small">ยังไม่มีข้อมูลอาคาร</div>'}</div></div>
+    <div class="card"><h2>สัดส่วนผลตรวจแยกอาคาร</h2><div class="building-chart-legend"><span><i class="legend-dot" style="width:10px;height:10px;border-radius:50%;background:#04B88B"></i> ผ่านเกณฑ์</span><span><i class="legend-dot" style="width:10px;height:10px;border-radius:50%;background:#F04D69"></i> ไม่ผ่านเกณฑ์</span><span><i class="legend-dot" style="width:10px;height:10px;border-radius:50%;background:#F5A12C"></i> แจ้งซ่อม</span></div><div class="building-stacked-list">${bars||'<div class="muted small">ยังไม่มีข้อมูลอาคาร</div>'}</div><div class="muted micro">สัดส่วนรวม 100% ของจุดที่ตรวจในแต่ละอาคาร · แถบว่างหมายถึงยังไม่มีผลตรวจ</div></div>
     <div class="card"><div class="row between"><h2>สรุปรายการแจ้งซ่อม</h2><span class="pill teal">Google Form</span></div>
       ${!repairDataAvailable?`<div class="notice warnnotice" style="margin-top:12px">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้ กรุณาซิงก์ใหม่')}</div>`:''}
       <div class="repair-summary-kpis"><div class="metric"><span class="caption">ทั้งหมด</span><b>${repairDataAvailable?repairs.length:'–'}</b></div><div class="metric"><span class="caption">In progress</span><b style="color:var(--warn)">${repairDataAvailable?progress.length:'–'}</b></div><div class="metric"><span class="caption">Close</span><b style="color:var(--good)">${repairDataAvailable?closed.length:'–'}</b></div></div>
