@@ -93,6 +93,155 @@
 <script>
 'use strict';
 const STORE='cleanspace_mobile_v6_2026';
+const PHOTO_DB_NAME='CleanSpace_Photos_V1';
+const PHOTO_STORE='evidence';
+let photoDBPromise=null;
+let previewURLs=[];
+let busySaving=false;
+let photoStorageReady=false;
+function photoDatabase(){
+  if(!('indexedDB' in window))return Promise.reject(Error('เบราว์เซอร์นี้ไม่รองรับ IndexedDB'));
+  if(!photoDBPromise)photoDBPromise=new Promise((resolve,reject)=>{
+    const request=indexedDB.open(PHOTO_DB_NAME,1);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(PHOTO_STORE))request.result.createObjectStore(PHOTO_STORE)};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error||Error('ไม่สามารถเปิด IndexedDB'));
+    request.onblocked=()=>reject(Error('IndexedDB ถูกใช้งานโดยแท็บอื่น'));
+  }).catch(err=>{photoDBPromise=null;throw err});
+  return photoDBPromise;
+}
+async function photoWrite(id,blob){
+  const db=await photoDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PHOTO_STORE,'readwrite');
+    tx.objectStore(PHOTO_STORE).put(blob,id);
+    tx.oncomplete=()=>resolve(id);
+    tx.onerror=()=>reject(tx.error||Error('ไม่สามารถเก็บรูปใน IndexedDB'));
+    tx.onabort=()=>reject(tx.error||Error('พื้นที่เก็บรูปไม่เพียงพอ'));
+  });
+}
+async function photoRead(id){
+  const db=await photoDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PHOTO_STORE,'readonly');
+    const req=tx.objectStore(PHOTO_STORE).get(id);
+    req.onsuccess=()=>resolve(req.result||null);
+    req.onerror=()=>reject(req.error||Error('ไม่สามารถอ่านรูป'));
+  });
+}
+async function photoDelete(id){
+  const db=await photoDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PHOTO_STORE,'readwrite');
+    tx.objectStore(PHOTO_STORE).delete(id);
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||Error('ไม่สามารถลบรูป'));
+  });
+}
+function isPhotoRef(v){return typeof v==='string'&&v.startsWith('idb:')}
+function photoRefKey(v){return v.slice(4)}
+function dataURLBlob(str){
+  const parts=String(str).match(/^data:(image\/(?:jpeg|png|webp));base64,(.*)$/s);
+  if(!parts)throw Error('รูปภาพ Base64 ไม่รองรับ');
+  const raw=atob(parts[2]);const bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  return new Blob([bytes],{type:parts[1]});
+}
+function blobAsDataURL(blob){return new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
+})}
+function draftPhotoKey(draft,area,field){return 'draft/'+draft.startedAt+'/'+area+'/'+field}
+function photoPreview(value){
+  if(isPhotoRef(value))return `data-photo-key="${esc(photoRefKey(value))}" style="margin-top:7px;display:none"`;
+  // Legacy data URLs only appear until migration is successful.
+  return `src="${esc(value)}" style="margin-top:7px"`;
+}
+async function hydratePhotoPreviews(){
+  // Create object URLs rather than inserting base64 strings into the DOM.
+  previewURLs.forEach(url=>URL.revokeObjectURL(url));previewURLs=[];
+  const images=[...document.querySelectorAll('img[data-photo-key]')];
+  for(const img of images){
+    try{
+      const key=img.getAttribute('data-photo-key');
+      const blob=await photoRead(key);
+      if(!blob){img.alt='ไม่พบรูปในเครื่อง';continue}
+      if(!img.isConnected)continue;
+      const url=URL.createObjectURL(blob);previewURLs.push(url);
+      img.src=url;img.style.display='block';
+    }catch(err){console.warn('Preview failed:',err)}
+  }
+}
+async function cleanupUnusedPhotoBlobs(){
+  // Delete abandoned replacements (e.g. a photo removed after changing Pass/Fail).
+  const active=new Set();
+  for(const d of Object.values(db.drafts||{}))photoIdsFromRecord(d).forEach(id=>active.add(id));
+  for(const rec of db.completed||[])photoIdsFromRecord(rec).forEach(id=>active.add(id));
+  for(const rec of [...(db.tickets||[]),...(db.actions||[])])for(const field of ['before','after'])if(isPhotoRef(rec[field]))active.add(photoRefKey(rec[field]));
+  const idb=await photoDatabase();
+  const keys=await new Promise((resolve,reject)=>{
+    const r=idb.transaction(PHOTO_STORE,'readonly').objectStore(PHOTO_STORE).getAllKeys();
+    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  for(const id of keys)if(!active.has(id))await photoDelete(id);
+}
+function photoIdsFromRecord(record){
+  const ids=[];
+  for(const answer of Object.values(record?.areas||{}))for(const f of ['before','after'])if(isPhotoRef(answer?.[f]))ids.push(photoRefKey(answer[f]));
+  return [...new Set(ids)];
+}
+async function migrateLegacyPhotoStorage(){
+  // Important: do not remove old base64 until each image is committed in IndexedDB.
+  let changed=false;
+  for(const [group,records] of [ ['draft',Object.values(db.drafts||{})],['completed',db.completed||[]],['ticket',db.tickets||[]],['action',db.actions||[]] ]){
+    for(const record of records){
+      const parent=group==='draft'||group==='completed'?Object.values(record.areas||{}):[record];
+      let i=0;
+      for(const answer of parent){
+        for(const field of ['before','after']){
+          const value=answer?.[field];
+          if(typeof value!=='string'||!value.startsWith('data:image/'))continue;
+          const id='legacy/'+group+'/'+(record.id||record.startedAt||'unknown')+'/'+(i++)+'/'+field;
+          await photoWrite(id,dataURLBlob(value));
+          answer[field]='idb:'+id;changed=true;
+        }
+      }
+    }
+  }
+  for(const rec of db.completed||[]){
+    if(String(rec.id||'').startsWith('LOCAL-') && !rec.caseId && !rec.pendingCloud){rec.pendingCloud=true;changed=true}
+  }
+  if(changed){
+    // Drop duplicated completed-issue photos only after their copies are in IDB.
+    if(!save())throw Error('ย้ายรูปแล้วแต่บันทึกข้อมูลย่อไม่ได้ กรุณาอย่าล้างข้อมูลเว็บ');
+  }
+}
+async function hydrateForUpload(rec){
+  const out=structuredClone(rec);
+  for(const answer of Object.values(out.areas||{}))for(const field of ['before','after']){
+    if(isPhotoRef(answer?.[field])){
+      const key=photoRefKey(answer[field]),blob=await photoRead(key);
+      if(!blob)throw Error('ไม่พบรูปหลักฐานในเครื่อง: '+key);
+      answer[field]=await blobAsDataURL(blob);
+    }
+  }
+  return out;
+}
+async function retryPendingInspections(){
+  const pending=db.completed.filter(x=>x.pendingCloud);
+  if(!pending.length){notify('ไม่มีเคสรอซิงก์');return}
+  if(busySaving){notify('กำลังส่งข้อมูลอยู่');return}
+  busySaving=true;
+  try{
+    for(const rec of pending){
+      const payload=await hydrateForUpload(rec);
+      delete payload.pendingCloud;
+      await cloudPost({operation:'inspection',record:payload});
+    }
+    notify('ส่งข้อมูลแล้ว กรุณากด Sync เพื่อยืนยันว่า Google Sheets บันทึกครบ');
+  }catch(err){notify('ส่งข้อมูลไม่สำเร็จ: '+err.message)}
+  finally{busySaving=false}
+}
+
 // DEMO bridge only. Public JSONP is NOT suitable for personal or confidential data.
 const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbwQFmxOo5XEA1ECYtPLywda8oEgrTJOx8jgGNiBlpw_HCr_5ZzjkswjRaMoB2-H_y-fIg/exec';
 function cloudPublicCopy(obj){
@@ -102,10 +251,9 @@ function cloudPublicCopy(obj){
   return obj;
 }
 function cloudPost(msg){
-  if (!CLOUD_API_URL) return;
-  fetch(CLOUD_API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(cloudPublicCopy(msg))})
-    .catch(e=>console.warn('CleanSpace cloud connection error:',e));
-  // no-cors cannot confirm backend success. Verify the row in Sheets or reload Cloud.
+  if (!CLOUD_API_URL) return Promise.reject(Error('ยังไม่ได้ตั้งค่า API'));
+  // Opaque no-cors response is NOT proof of a successful write.
+  return fetch(CLOUD_API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(cloudPublicCopy(msg))});
 }
 // Repair requests are read from the separate Google Form response spreadsheet.
 let repairRequests=[];
@@ -146,7 +294,10 @@ function loadCloud(){
     }
     // A successful cloud response is authoritative. Deleted Sheet rows must not
     // reappear from an old localStorage cache on the next sync.
-    db.completed=Array.isArray(response.completed)?response.completed:[];
+    const received=Array.isArray(response.completed)?response.completed:[];
+    // A Cloud read is the acknowledgement for no-cors POST. Preserve unconfirmed photos.
+    const confirmed=db.completed.filter(x=>x.pendingCloud&&received.some(y=>String(y.id)===String(x.id)));
+    db.completed=[...received,...db.completed.filter(x=>x.pendingCloud&&!received.some(y=>String(y.id)===String(x.id)))];
     db.tickets=Array.isArray(response.tickets)?response.tickets:[];
     db.actions=Array.isArray(response.actions)?response.actions:[];
     repairRequests=Array.isArray(response.repairRequests)?response.repairRequests:[];
@@ -154,7 +305,8 @@ function loadCloud(){
     repairDataAvailable=response.repairDataAvailable===true;
     repairDataError=String(response.repairDataError||'');
     for(const k of Object.keys(db.drafts)){const d=db.drafts[k];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay()||completedToday(d.building,d.floor))delete db.drafts[k]}
-    save();render();
+    const saved=save();render();
+    if(saved)for(const item of confirmed)for(const id of photoIdsFromRecord(item))photoDelete(id).catch(console.warn);
     if(cloudError)notify(cloudError);
   };
   timer=setTimeout(()=>fail('เชื่อมต่อ Google Sheets ไม่สำเร็จ · สามารถลองซิงก์ใหม่ได้'),15000);
@@ -240,7 +392,7 @@ function mappingNotice(){return `<div class="card"><b>${esc(MAPPING_MESSAGE)}</b
 const base={inspectors:['หัวหน้าแม่บ้าน 1','หัวหน้าแม่บ้าน 2','หัวหน้าแม่บ้าน 3'],activeInspector:0,completed:[],drafts:{},tickets:[],actions:[],logs:[],demo:true};
 function load(){try{const v=JSON.parse(localStorage.getItem(STORE));return v&&Array.isArray(v.completed)?Object.assign(structuredClone(base),v):structuredClone(base)}catch(e){return structuredClone(base)}}
 let db=load();let ui={page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',ticketFilter:'all',historyFilter:'all',selectedTicket:null};
-function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('พื้นที่เก็บข้อมูลเต็ม กรุณาลบรูปเก่าหรือสำรองข้อมูล');return false}}
+function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('ไม่สามารถเก็บข้อมูลย่อได้ กรุณาอย่าล้างข้อมูลเว็บไซต์');return false}}
 function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return db.inspectors[db.activeInspector]||'ไม่ระบุ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
 // วันตรวจใช้เวลาไทย (Asia/Bangkok) ทั้งเว็บและ Apps Script
 const DAILY_TZ='Asia/Bangkok';
@@ -275,7 +427,7 @@ function nav(){
   return [['home','⌂','หน้าแรก'],['buildings','▦','ตรวจงาน'],['tickets','🔧','แจ้งซ่อม'],['dashboard','▥','Dashboard']]
     .map(([p,ico,label])=>`<button class="navbtn ${ui.page===p?'active':''}" onclick="go('${p}')"><span class="ico">${ico}</span>${label}</button>`).join('');
 }
-function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history,settings:settings})[ui.page]();window.scrollTo({top:0,behavior:'instant'})}function go(p){ui.page=p;render()}function gotoFloor(building,floorIndex){ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas')}function gotoArea(area){ui.area=area;go('checklist')}
+function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history,settings:settings})[ui.page]();hydratePhotoPreviews().catch(console.warn);window.scrollTo({top:0,behavior:'instant'})}function go(p){ui.page=p;render()}function gotoFloor(building,floorIndex){ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas')}function gotoArea(area){ui.area=area;go('checklist')}
 function home(){
   const cs=db.completed.filter(x=>x.finishedAt&&thaiDay(x.finishedAt)===thaiDay());
   const total=cs.length;
@@ -295,6 +447,7 @@ function home(){
     </div>
     <div class="sectiontop"><h2>อาคารที่ต้องตรวจ</h2><span class="pill teal">${BUILDINGS.length?BUILDINGS.length+' อาคาร':'กำลังโหลด'}</span></div>
     <div class="home-sync"><span class="home-sync-dot ${statusClass}"></span><span>${esc(homeSyncLabel())}</span>${cloudError?'<button class="linkbtn" onclick="loadCloud()">ลองใหม่</button>':''}</div>
+    ${db.completed.some(x=>x.pendingCloud)?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${db.completed.filter(x=>x.pendingCloud).length} เคสรอยืนยันการบันทึกใน Google Sheets <button class="btn secondary sm" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
     ${buildingList}`;
 }
 function buildingCard(x){
@@ -316,7 +469,7 @@ function floors(){
 }
 function completedFloorView(rec){
   const data=flatResults(rec);
-  return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button><div class="card" style="margin-top:8px"><span class="pill good">✓ ตรวจครบวันนี้</span><h1 style="margin:10px 0">${esc(b().name)} · ชั้น ${esc(ui.floor)}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">ชั้นนี้บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="go('floors')">กลับหน้าเลือกชั้น</button>`;
+  return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button><div class="card" style="margin-top:8px"><span class="pill good">✓ ตรวจครบวันนี้</span><h1 style="margin:10px 0">${esc(b().name)} · ชั้น ${esc(ui.floor)}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}${rec.pendingCloud?' · รอยืนยัน Google Sheets':''}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">ชั้นนี้บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="go('floors')">กลับหน้าเลือกชั้น</button>`;
 }
 
 function areaCard(t){
@@ -331,8 +484,8 @@ function areaCard(t){
  ${r.status?`<div style="padding:12px;margin-top:11px;border:1px solid var(--line);border-radius:12px;background:#fbfefe">
  ${r.status==='fail'?`<div class="field"><label>ระบุจุดที่ไม่ผ่านเกณฑ์ <span style="color:var(--bad)">*</span></label><textarea class="textarea" placeholder="เช่น พื้นเปียก มีคราบอ่างล้างมือ" oninput="updateAreaIssue('${t.id}','note',this.value)">${esc(r.note||'')}</textarea></div>`:''}
  ${r.status==='repair'?`<a class="btn full" style="text-decoration:none" href="${REPAIR_FORM_URL}" target="_blank" rel="noopener noreferrer" onclick="markRepairFormOpened('${t.id}')">🔧 กดแจ้งซ่อมผ่าน Google Form ↗</a><div class="muted small" style="margin-top:9px">ระบบจะบันทึกสถานะการแจ้งซ่อม และเปิดแบบฟอร์มเพื่อกรอกรายละเอียด</div>`:''}
- ${r.status!=='repair'?`<div style="margin-top:10px"><label class="small bold">${r.status==='pass'?'รูปหลักฐานการตรวจ':'รูปก่อนแก้ไข'} <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','before')">${r.before?`<img class="photo" src="${r.before}" alt="รูปหลักฐาน" style="margin-top:7px">`:''}</div>`:''}
- ${r.status==='fail'?`<div style="margin-top:12px"><label class="small bold">รูปหลังแก้ไข <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','after')">${r.after?`<img class="photo" src="${r.after}" alt="รูปหลังแก้ไข" style="margin-top:7px">`:''}</div><label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:13px"><input type="checkbox" ${r.resolved?'checked':''} onchange="updateAreaIssue('${t.id}','resolved',this.checked)" style="width:19px;height:19px;accent-color:var(--teal)">ดำเนินการแก้ไขเรียบร้อยแล้ว</label><div class="muted micro" style="margin-top:7px">บันทึกผลเดิมว่าไม่ผ่านเกณฑ์ แม้แก้ไขเรียบร้อยแล้ว เพื่อเก็บประวัติ</div>`:''}
+ ${r.status!=='repair'?`<div style="margin-top:10px"><label class="small bold">${r.status==='pass'?'รูปหลักฐานการตรวจ':'รูปก่อนแก้ไข'} <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','before')">${r.before?`<img class="photo" ${photoPreview(r.before)} alt="รูปหลักฐาน">`:''}</div>`:''}
+ ${r.status==='fail'?`<div style="margin-top:12px"><label class="small bold">รูปหลังแก้ไข <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" capture="environment" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','after')">${r.after?`<img class="photo" ${photoPreview(r.after)} alt="รูปหลังแก้ไข">`:''}</div><label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:13px"><input type="checkbox" ${r.resolved?'checked':''} onchange="updateAreaIssue('${t.id}','resolved',this.checked)" style="width:19px;height:19px;accent-color:var(--teal)">ดำเนินการแก้ไขเรียบร้อยแล้ว</label><div class="muted micro" style="margin-top:7px">บันทึกผลเดิมว่าไม่ผ่านเกณฑ์ แม้แก้ไขเรียบร้อยแล้ว เพื่อเก็บประวัติ</div>`:''}
  
  </div>`:''}
  ${done?'<div class="notice" style="margin-top:10px">✓ ข้อมูลครบสำหรับจุดนี้</div>':''}
@@ -356,10 +509,20 @@ function checklist(){return areas()}
 function setCheck(i,status){setAreaStatus(ui.area,status)}
 function updateIssue(i,key,value){updateAreaIssue(ui.area,key,value)}
 async function uploadAreaPhoto(ev,area,field){
+  if(!photoStorageReady){notify('ระบบเก็บรูปยังไม่พร้อม กรุณารีเฟรชหลังตรวจพื้นที่ว่าง');return}
   if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
  const f=ev.target.files?.[0];if(!f)return;
  if(!f.type.startsWith('image/')){notify('กรุณาเลือกไฟล์รูปภาพ');return}
- try{const data=await resizePhoto(f);let d=ensureDraft();if(!d.areas[area])d.areas[area]={};d.areas[area][field]=data;if(save())notify('แนบรูปแล้ว');render();let el=document.getElementById('area-'+area);if(el)el.scrollIntoView({block:'center',behavior:'instant'});}catch(e){notify('ไม่สามารถอ่านรูปได้ ลองใช้รูปอื่น')}
+  try{
+    const photo=await resizePhotoBlob(f);
+    const d=ensureDraft(),id=draftPhotoKey(d,area,field);
+    await photoWrite(id,photo);
+    if(!d.areas[area])d.areas[area]={};
+    d.areas[area][field]='idb:'+id;
+    if(!save())throw Error('ไม่สามารถบันทึกข้อมูลจุดตรวจ');
+    notify('แนบรูปแล้ว');render();
+    let el=document.getElementById('area-'+area);if(el)el.scrollIntoView({block:'center',behavior:'instant'});
+  }catch(e){notify('เก็บรูปไม่ได้: '+e.message)}
 }
 function uploadPhoto(ev,i,field){return uploadAreaPhoto(ev,ui.area,field)}
 function setAreaStatus(area,status){
@@ -385,6 +548,17 @@ function updateAreaIssue(area,field,value){
  if(field==='resolved'){const pos=window.scrollY;render();window.scrollTo(0,pos)}
 }
 function resizePhoto(file){return new Promise((resolve,reject)=>{const img=new Image();let uri=URL.createObjectURL(file);img.onload=()=>{let scale=Math.min(1,960/Math.max(img.width,img.height));let c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);let ctx=c.getContext('2d');ctx.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(uri);resolve(c.toDataURL('image/jpeg',.65))};img.onerror=()=>{URL.revokeObjectURL(uri);reject(Error('image'))};img.src=uri})}
+function resizePhotoBlob(file){return new Promise((resolve,reject)=>{
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{
+    const scale=Math.min(1,960/Math.max(img.width,img.height));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(blob=>blob?resolve(blob):reject(Error('บีบอัดรูปไม่ได้')),'image/jpeg',.65);
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('อ่านรูปไม่ได้'))};img.src=url;
+})}
 function flatResults(entry){
  const definitions=entry.pointDefinitions || floorPoints(entry.building,entry.floor);
  return definitions.flatMap(t=>{
@@ -394,25 +568,39 @@ function flatResults(entry){
  });
 }
 
-function finishFloor(){
- const points=floorPoints(),total=points.length;
- if(MAPPING_STATE!=='ready'||!total){notify('ยังไม่มีข้อมูล Mapping สำหรับชั้นนี้');return}
- if(floorCount(ui.building,ui.floor)!==total){notify(`กรุณาตรวจให้ครบ ${total}/${total} จุดก่อน`);return}
- const k=key(ui.building,ui.floor),draft=db.drafts[k];if(!draft)return;
- let record={...structuredClone(draft),id:'LOCAL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),finishedAt:now(),inspector:inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points)};
- db.completed.push(record);const results=flatResults(record);let problems=0;
- for(const r of results){
- if(r.status==='fail'){
-   db.actions.push({id:'CL-'+Date.now().toString(36)+'-'+problems,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:r.note,before:r.before,after:r.after,status:'closed',resolved:true,createdAt:record.finishedAt,history:[{at:record.finishedAt,description:'ตรวจพบไม่ผ่านเกณฑ์'},{at:record.finishedAt,description:'ดำเนินการแก้ไขเรียบร้อยแล้ว (ยืนยันโดยผู้ตรวจ)'}]});problems++;
- }
- if(r.status==='repair'){
-   const id='MTN-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
-   db.tickets.push({id,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:r.note,before:r.before,after:'',status:'form_opened',formOpenedAt:r.formOpenedAt||'',createdAt:record.finishedAt,history:[{at:r.formOpenedAt||record.finishedAt,description:'เปิดฟอร์มแจ้งซ่อม (ยังไม่ยืนยันการส่งฟอร์ม)'}]});problems++;
- }
- }
- delete db.drafts[k];db.logs.push({at:now(),description:`บันทึกผล ${b().name} ชั้น ${ui.floor} โดย ${record.inspector}`});
- if(save()){cloudPost({operation:'inspection',record,tickets:db.tickets.filter(t=>t.inspectionId===record.id),actions:db.actions.filter(t=>t.inspectionId===record.id)});ui.page='floors';render();notify('บันทึกในเครื่องแล้ว · โปรดตรวจยืนยัน Case ID และรูปใน Google Sheets')}
+async function finishFloor(){
+  if(!photoStorageReady){notify('ระบบรูปยังไม่พร้อม จึงยังไม่บันทึกผล');return}
+  if(busySaving){notify('กำลังบันทึก กรุณาอย่ากดซ้ำ');return}
+  const points=floorPoints(),total=points.length;
+  if(MAPPING_STATE!=='ready'||!total){notify('ยังไม่มีข้อมูล Mapping สำหรับชั้นนี้');return}
+  if(floorCount(ui.building,ui.floor)!==total){notify(`กรุณาตรวจให้ครบ ${total}/${total} จุดก่อน`);return}
+  const k=key(ui.building,ui.floor),draft=db.drafts[k];if(!draft)return;
+  busySaving=true;
+  const record={...structuredClone(draft),id:'LOCAL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),finishedAt:now(),inspector:inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points),pendingCloud:true};
+  try{
+    // Verify each local image exists BEFORE marking the inspection complete.
+    const full=await hydrateForUpload(record);
+    const results=flatResults(record),newIssues=[],newActions=[];
+    for(const r of results){
+      if(r.status==='fail')newActions.push({id:'CL-'+record.id+'-'+newActions.length,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:r.note,before:'',after:'',status:'closed',resolved:true,createdAt:record.finishedAt,history:[{at:record.finishedAt,description:'ไม่ผ่านเกณฑ์และแก้ไขแล้ว'}]});
+      if(r.status==='repair')newIssues.push({id:'MTN-'+record.id+'-'+newIssues.length,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:'',before:'',after:'',status:'form_opened',formOpenedAt:r.formOpenedAt||'',createdAt:record.finishedAt,history:[{at:r.formOpenedAt||record.finishedAt,description:'เปิดฟอร์มแจ้งซ่อม'}]});
+    }
+    db.completed.push(record);db.actions.push(...newActions);db.tickets.push(...newIssues);
+    if(!save()){
+      db.completed=db.completed.filter(x=>x!==record);
+      db.actions=db.actions.filter(x=>!newActions.includes(x));db.tickets=db.tickets.filter(x=>!newIssues.includes(x));
+      throw Error('บันทึกสถานะรอส่งในเครื่องไม่สำเร็จ');
+    }
+    delete db.drafts[k];save();
+    ui.page='floors';render();notify('บันทึกในเครื่องแล้ว กำลังส่ง Google Sheets');
+    const payload=structuredClone(full);delete payload.pendingCloud;
+    await cloudPost({operation:'inspection',record:payload});
+    notify('ส่งคำขอแล้ว กด Sync เพื่อตรวจสอบว่า Google Sheets รับข้อมูลแล้ว');
+    // Do not delete local photos until the cloud read explicitly includes this ID.
+  }catch(e){notify('ยังเก็บข้อมูลไว้ในเครื่อง: '+e.message)}
+  finally{busySaving=false}
 }
+
 // Repair dashboard: read-only view of Form responses (B,C,D,E,F,G,H,J,K).
 // Status dropdowns are VIEW FILTERS only; they never write to the source spreadsheet.
 function repairStatus(raw){
@@ -525,8 +713,8 @@ function tickets(){
   `;
 }
 function statusPill(v){const m={open:['รอแก้ไข','bad'],submitted:['แจ้งแล้ว (จำลอง)','warn'],form_opened:['เปิดฟอร์มแล้ว','warn'],acknowledged:['รับเรื่อง','teal'],inprogress:['กำลังดำเนินการ','warn'],verification:['รอตรวจยืนยัน','teal'],closed:['ปิดงานแล้ว','good']};let x=m[v]||[v,''];return `<span class="pill ${x[1]}">${x[0]}</span>`}function selectedItem(){let [kind,id]=(ui.selectedTicket||'|').split('|');return {kind,obj:(kind==='repair'?db.tickets:db.actions).find(x=>x.id===id)}}
-function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?`<img class="photo" src="${x.before}" alt="ก่อนแก้ไข">`:'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?`<img class="photo" src="${x.after}" alt="หลังแก้ไข">`:'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" capture="environment" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
-async function updateTicket(){let {obj:x}=selectedItem();if(!x)return;const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}if(file){try{x.after=await resizePhoto(file)}catch(e){notify('ไม่สามารถอ่านรูปภาพ');return}}if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}x.status=status;x.history.push({at:now(),description:`อัปเดตสถานะเป็น ${status.replace('inprogress','กำลังดำเนินการ').replace('verification','รอตรวจยืนยัน').replace('closed','ปิดงาน')}${note?' · '+note:''}`});if(save()){let {kind}=selectedItem();cloudPost({operation:'issue',kind,issue:x});render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets')}}
+function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?`<img class="photo" ${photoPreview(x.before)} alt="ก่อนแก้ไข">`:'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?`<img class="photo" ${photoPreview(x.after)} alt="หลังแก้ไข">`:'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" capture="environment" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
+async function updateTicket(){if(!photoStorageReady){notify('ระบบเก็บรูปยังไม่พร้อม');return}let {obj:x}=selectedItem();if(!x)return;const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}if(file){try{const blob=await resizePhotoBlob(file);const id='issue/'+x.id+'/after';await photoWrite(id,blob);x.after='idb:'+id}catch(e){notify('ไม่สามารถอ่านรูปภาพ: '+e.message);return}}if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}x.status=status;x.history.push({at:now(),description:`อัปเดตสถานะเป็น ${status.replace('inprogress','กำลังดำเนินการ').replace('verification','รอตรวจยืนยัน').replace('closed','ปิดงาน')}${note?' · '+note:''}`});if(save()){let {kind}=selectedItem();hydrateForUpload({areas:{issue:x}}).then(rec=>cloudPost({operation:'issue',kind,issue:rec.areas.issue})).catch(console.warn);render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets')}}
 function periodRecords(){let nowms=Date.now();let days=ui.period==='all'?Infinity:Number(ui.period);return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&(nowms-new Date(x.finishedAt).getTime())<=days*86400000)}function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
 function dashboardRepairRows(){
   if(!repairDataAvailable)return [];
@@ -608,13 +796,17 @@ function inspectionPhotoLinks(rec){
   }).filter(Boolean).join('');
   return details?`<details style="margin-top:11px"><summary style="color:var(--teal);font-weight:600;cursor:pointer">ดูรายละเอียดและรูปหลักฐาน</summary><div style="margin-top:8px">${details}</div></details>`:'';
 }
-function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
+function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}${x.pendingCloud?' · รอยืนยัน Google Sheets':''}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
 function settings(){return `<button class="back" onclick="go('home')">‹ กลับหน้าแรก</button><h1>ตั้งค่าผู้ตรวจ</h1><p class="muted small" style="margin:5px 0 16px">ระบบนี้ใช้สำหรับหัวหน้าแม่บ้านเท่านั้น เลือกชื่อก่อนตรวจ</p><div class="card"><h2 style="margin-bottom:12px">หัวหน้าแม่บ้าน 3 คน</h2>${db.inspectors.map((n,i)=>`<div class="field" style="margin-bottom:12px"><label>ผู้ตรวจคนที่ ${i+1}</label><input class="input" id="inspector-${i}" maxlength="80" value="${esc(n)}"></div>`).join('')}<button class="btn full" onclick="saveInspectors()">บันทึกรายชื่อ</button></div><div class="card"><b>เลือกผู้ตรวจประจำรอบ</b><div style="margin-top:10px"><select class="select" onchange="db.activeInspector=Number(this.value);save();render()">${db.inspectors.map((n,i)=>`<option value="${i}" ${db.activeInspector===i?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>`}
 function saveInspectors(){let vals=db.inspectors.map((_,i)=>$id('inspector-'+i).value.trim());if(vals.some(x=>!x)){notify('กรุณาระบุชื่อครบทั้ง 3 คน');return}db.inspectors=vals;save();notify('บันทึกรายชื่อแล้ว');render()}
 function makeReport(){let s=summary(),period=ui.period==='all'?'ทั้งหมด':ui.period+' วันล่าสุด',building=ui.filterBuilding==='all'?'ทุกอาคาร':BUILDINGS.find(x=>x.id===ui.filterBuilding)?.name;const rows=s.rec.slice().reverse().map(x=>{let r=flatResults(x);return `<tr><td>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} / ${esc(x.floor)}</td><td>${date(x.finishedAt)}</td><td>${esc(x.inspector)}</td><td>${r.filter(z=>z.status==='pass').length}</td><td>${r.filter(z=>z.status==='fail').length}</td><td>${r.filter(z=>z.status==='repair').length}</td></tr>`}).join('');$id('report').innerHTML=`<div class="rp-title"><h1>CleanSpace – สรุปผลตรวจความสะอาด</h1><div>${esc(building)} · ${esc(period)} · วันที่ออกรายงาน ${date(now())}</div></div><h2 style="margin-top:15px">ภาพรวม</h2><p>รอบตรวจ ${s.rec.length} | ผ่านเกณฑ์ ${s.pass} จุด | ไม่ผ่านเกณฑ์ ${s.fail} จุด | แจ้งซ่อม ${s.repair} จุด | อัตราผ่าน ${s.rate}%</p><h2 style="margin-top:15px">ประวัติรอบตรวจ</h2><table><thead><tr><th>อาคาร / ชั้น</th><th>วันที่</th><th>ผู้ตรวจ</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th>แจ้งซ่อม</th></tr></thead><tbody>${rows||'<tr><td colspan="6">ไม่มีข้อมูล</td></tr>'}</tbody></table><h2>รายการติดตาม</h2><table><thead><tr><th>เลขที่</th><th>จุดตรวจ</th><th>ปัญหา</th><th>สถานะ</th></tr></thead><tbody>${s.tk.map(t=>`<tr><td>${esc(t.id)}</td><td>${esc(t.area)}</td><td>${esc(t.note)}</td><td>${t.status==='closed'?'ปิดแล้ว':'อยู่ระหว่างติดตาม'}</td></tr>`).join('')||'<tr><td colspan="4">ไม่มีรายการ</td></tr>'}</tbody></table><p style="margin-top:30px;font-size:10px">รายงานนี้สร้างจากข้อมูลล่าสุดใน Browser หลังการซิงก์ Google Sheets</p>`;window.print()}
-restoreBuildingZoneCache();
-render();
-if(CLOUD_API_URL){setTimeout(loadCloud,0)}
-else {cloudError='ยังไม่ได้ตั้งค่า Apps Script URL';if(ui.page==='home')render()}
+async function startCleanSpace(){
+  try{await migrateLegacyPhotoStorage();photoStorageReady=true;await cleanupUnusedPhotoBlobs()}
+  catch(err){console.error('Photo migration not finished',err);notify('ย้ายรูปเก่าไม่สำเร็จ กรุณาอย่าล้างข้อมูล: '+err.message)}
+  restoreBuildingZoneCache();render();
+  if(CLOUD_API_URL)setTimeout(loadCloud,0);
+  else {cloudError='ยังไม่ได้ตั้งค่า Apps Script URL';render()}
+}
+startCleanSpace();
 
 </script></body></html>
