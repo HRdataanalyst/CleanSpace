@@ -470,17 +470,17 @@ function home(){
     ? `<option value="">— เลือกชื่อหัวหน้าแม่บ้าน —</option>${inspectorOptions.map(n=>`<option value="${esc(n)}" ${selectedInspector===n?'selected':''}>${esc(n)}</option>`).join('')}`
     : '<option value="">กำลังโหลดรายชื่อจาก Google Sheets...</option>';
   const nameReady=inspectorOptions.includes(selectedInspector);
-  return `<div style="margin-bottom:14px"><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${nameReady?esc(selectedInspector):'ตรวจความสะอาดประจำวัน'}</h1><div class="muted small">${date(now())} · ${nameReady?'พร้อมเริ่มตรวจ':'กรุณาเลือกผู้ตรวจ'}</div></div>
+  return `<div style="margin-bottom:14px"><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${nameReady?esc(selectedInspector):'เลือกชื่อหัวหน้าแม่บ้าน'}</h1><div class="muted small">${date(now())} · ${nameReady?'พร้อมเริ่มตรวจความสะอาด':'กรุณาเลือกรายชื่อก่อนเริ่มตรวจงาน'}</div></div>
     <div class="card" style="padding:19px;border:1px solid #c9e9e5;background:linear-gradient(145deg,#ffffff,#edfaf7)">
       <div class="small bold" style="color:var(--teal)">เริ่มต้นการตรวจงาน</div>
-      <h2 style="margin:6px 0 12px">เลือกหัวหน้าแม่บ้าน</h2>
+      <h2 style="margin:6px 0 12px">เลือกชื่อหัวหน้าแม่บ้าน</h2>
       <label for="inspectorSelect" class="muted small" style="display:block;margin-bottom:6px">รายชื่อจาก Google Sheets · รายชื่อแม่บ้าน</label>
       <select id="inspectorSelect" class="select" style="font-size:14px;font-weight:500" onchange="chooseInspector(this.value)" ${!inspectorsLoaded||!inspectorOptions.length?'disabled':''}>${choices}</select>
       ${inspectorsLoaded&&!inspectorOptions.length?'<p class="small" style="color:var(--bad);margin-top:7px">ยังไม่มีรายชื่อในคอลัมน์ B กรุณาตรวจสอบ Sheet</p>':''}
       <div class="muted small" style="line-height:1.8;margin-top:12px">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด → แนบรูป</div>
       <button class="btn full" style="margin-top:15px" ${nameReady?'':'disabled'} onclick="go('buildings')">เริ่มตรวจความสะอาด →</button>
     </div>
-    <div class="kpis">
+    ${nameReady ? `<div class="kpis">
       <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
       <div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div>
       <div class="kpi"><span class="symbol">🔧</span><div class="num" style="color:var(--warn)">${repairDataAvailable?open:'–'}</div><div class="caption">แจ้งซ่อมที่ยังไม่ปิด</div></div>
@@ -489,7 +489,7 @@ function home(){
     <div class="sectiontop"><h2>อาคารที่ต้องตรวจ</h2><span class="pill teal">${BUILDINGS.length?BUILDINGS.length+' อาคาร':'กำลังโหลด'}</span></div>
     <div class="home-sync"><span class="home-sync-dot ${statusClass}"></span><span>${esc(homeSyncLabel())}</span>${cloudError?'<button class="linkbtn" onclick="loadCloud()">ลองใหม่</button>':''}</div>
     ${db.completed.some(x=>x.pendingCloud)?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${db.completed.filter(x=>x.pendingCloud).length} เคสรอยืนยันการบันทึกใน Google Sheets <button class="btn secondary sm" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
-    ${buildingList}`;
+    ${buildingList}` : ''}`;
 }
 function buildingCard(x){
   const total=x.floors.length;
