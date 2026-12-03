@@ -293,6 +293,10 @@ function loadCloud(){
       cloudError='ข้อมูล Building Zone ไม่ถูกต้อง: '+err.message;
       if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=cloudError}
     }
+    // The list is provided by the current Sheet, not the browser's legacy settings.
+    inspectorOptions=Array.isArray(response.inspectors)?[...new Set(response.inspectors.map(x=>String(x||'').trim()).filter(Boolean))]:[];
+    inspectorsLoaded=true;
+    if(!inspectorOptions.includes(selectedInspector))selectedInspector='';
     // A successful cloud response is authoritative. Deleted Sheet rows must not
     // reappear from an old localStorage cache on the next sync.
     const received=Array.isArray(response.completed)?response.completed:[];
@@ -390,11 +394,15 @@ function applyBuildingZones(rows){
 function floorPoints(building=ui.building,floor=ui.floor){return BUILDINGS.find(x=>x.id===building)?.pointsByFloor?.[floor]||[]}
 function mappingNotice(){return `<div class="card"><b>${esc(MAPPING_MESSAGE)}</b><p class="muted small" style="margin:8px 0">ตรวจชื่อแท็บ Building Zone และ Deploy Apps Script เวอร์ชันใหม่ก่อนเริ่มตรวจงาน</p><button class="btn secondary full" onclick="loadCloud()">↻ โหลดข้อมูล Building Zone อีกครั้ง</button></div>`}
 
-const base={inspectors:['หัวหน้าแม่บ้าน 1','หัวหน้าแม่บ้าน 2','หัวหน้าแม่บ้าน 3'],activeInspector:0,completed:[],drafts:{},tickets:[],actions:[],logs:[],demo:true};
+const base={inspectors:[],activeInspector:-1,completed:[],drafts:{},tickets:[],actions:[],logs:[],demo:true};
+// The inspector must be chosen anew when the page is opened. Sheet is the source of truth.
+let inspectorOptions=[];
+let selectedInspector='';
+let inspectorsLoaded=false;
 function load(){try{const v=JSON.parse(localStorage.getItem(STORE));return v&&Array.isArray(v.completed)?Object.assign(structuredClone(base),v):structuredClone(base)}catch(e){return structuredClone(base)}}
 let db=load();let ui={page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',ticketFilter:'all',historyFilter:'all',selectedTicket:null};
 function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('ไม่สามารถเก็บข้อมูลย่อได้ กรุณาอย่าล้างข้อมูลเว็บไซต์');return false}}
-function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return db.inspectors[db.activeInspector]||'ไม่ระบุ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
+function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return selectedInspector||'ยังไม่ได้เลือกผู้ตรวจ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
 // วันตรวจใช้เวลาไทย (Asia/Bangkok) ทั้งเว็บและ Apps Script
 const DAILY_TZ='Asia/Bangkok';
 function thaiDay(value=new Date()){
@@ -416,7 +424,7 @@ function todayProgress(building,floor){
   const record=completedToday(building,floor);
   return {total,count:record?total:floorCount(building,floor),record};
 }
-function activeDraft(){return db.drafts[key(ui.building,ui.floor)]||null}function ensureDraft(){let k=key(ui.building,ui.floor);if(!db.drafts[k]||thaiDay(db.drafts[k].startedAt)!==thaiDay())db.drafts[k]={building:ui.building,floor:ui.floor,inspector:inspectName(),startedAt:now(),areas:{}};return db.drafts[k]}function areaAnswers(building,floor,area){const d=db.drafts[key(building,floor)];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay())return {};return d.areas?.[area]||{}}function areaDone(area, building=ui.building, floor=ui.floor){
+function activeDraft(){return db.drafts[key(ui.building,ui.floor)]||null}function ensureDraft(){if(!inspectorOptions.includes(selectedInspector))throw Error('กรุณาเลือกชื่อผู้ตรวจ');let k=key(ui.building,ui.floor);if(!db.drafts[k]||thaiDay(db.drafts[k].startedAt)!==thaiDay())db.drafts[k]={building:ui.building,floor:ui.floor,inspector:inspectName(),startedAt:now(),areas:{}};return db.drafts[k]}function areaAnswers(building,floor,area){const d=db.drafts[key(building,floor)];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay())return {};return d.areas?.[area]||{}}function areaDone(area, building=ui.building, floor=ui.floor){
   const r=areaAnswers(building,floor,area);
   return Boolean((r.status==='repair' && r.formOpenedAt) || (r.before && (r.status==='pass' || r.status==='fail' && r.note?.trim() && r.after && r.resolved===true)));
 }
@@ -428,7 +436,27 @@ function nav(){
   return [['home','⌂','หน้าแรก'],['buildings','▦','ตรวจงาน'],['tickets','🔧','แจ้งซ่อม'],['dashboard','▥','Dashboard']]
     .map(([p,ico,label])=>`<button class="navbtn ${ui.page===p?'active':''}" onclick="go('${p}')"><span class="ico">${ico}</span>${label}</button>`).join('');
 }
-function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history,settings:settings})[ui.page]();hydratePhotoPreviews().catch(console.warn);window.scrollTo({top:0,behavior:'instant'})}function go(p){ui.page=p;render()}function gotoFloor(building,floorIndex){ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas')}function gotoArea(area){ui.area=area;go('checklist')}
+function requireInspector(){
+  if(inspectorOptions.includes(selectedInspector))return true;
+  notify('กรุณาเลือกชื่อหัวหน้าแม่บ้านก่อนเริ่มตรวจ');
+  if(ui.page!=='home'){ui.page='home';render()}
+  return false;
+}
+function chooseInspector(value){
+  selectedInspector=inspectorOptions.includes(value)?value:'';
+  render();
+}
+function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history})[ui.page]();hydratePhotoPreviews().catch(console.warn);window.scrollTo({top:0,behavior:'instant'})}
+function go(p){
+  if(['buildings','floors','areas','checklist'].includes(p)&&!requireInspector())return;
+  ui.page=p;render();
+}
+function gotoFloor(building,floorIndex){
+  if(!requireInspector())return;
+  ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas');
+}
+function gotoArea(area){if(!requireInspector())return;ui.area=area;go('checklist')}
+
 function home(){
   const cs=db.completed.filter(x=>x.finishedAt&&thaiDay(x.finishedAt)===thaiDay());
   const total=cs.length;
@@ -438,8 +466,20 @@ function home(){
   const buildingList=BUILDINGS.length?BUILDINGS.map(buildingCard).join(''):
     `<div class="home-placeholder" aria-label="กำลังโหลดข้อมูลอาคาร"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>
      <div class="home-placeholder" aria-hidden="true"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>`;
-  return `<div class="row between" style="margin-bottom:14px"><div><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${esc(inspectName())}</h1><div class="muted small">${date(now())} · พร้อมตรวจความสะอาด</div></div><button class="btn secondary sm" onclick="go('settings')">⚙️ ตั้งค่า</button></div>
-    <div class="card hero"><div class="small">ภาพรวมการตรวจวันนี้</div><h1 style="font-size:27px;margin:7px 0">ตรวจความสะอาดประจำวัน</h1><div class="muted small" style="line-height:1.85;margin-top:7px">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด → แนบรูป</div><button class="btn" style="margin-top:18px;background:white;color:var(--teal)" onclick="go('buildings')">เริ่มตรวจความสะอาด →</button></div>
+  const choices=inspectorsLoaded
+    ? `<option value="">— เลือกชื่อหัวหน้าแม่บ้าน —</option>${inspectorOptions.map(n=>`<option value="${esc(n)}" ${selectedInspector===n?'selected':''}>${esc(n)}</option>`).join('')}`
+    : '<option value="">กำลังโหลดรายชื่อจาก Google Sheets...</option>';
+  const nameReady=inspectorOptions.includes(selectedInspector);
+  return `<div style="margin-bottom:14px"><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${nameReady?esc(selectedInspector):'ตรวจความสะอาดประจำวัน'}</h1><div class="muted small">${date(now())} · ${nameReady?'พร้อมเริ่มตรวจ':'กรุณาเลือกผู้ตรวจ'}</div></div>
+    <div class="card" style="padding:19px;border:1px solid #c9e9e5;background:linear-gradient(145deg,#ffffff,#edfaf7)">
+      <div class="small bold" style="color:var(--teal)">เริ่มต้นการตรวจงาน</div>
+      <h2 style="margin:6px 0 12px">เลือกหัวหน้าแม่บ้าน</h2>
+      <label for="inspectorSelect" class="muted small" style="display:block;margin-bottom:6px">รายชื่อจาก Google Sheets · รายชื่อแม่บ้าน</label>
+      <select id="inspectorSelect" class="select" style="font-size:14px;font-weight:500" onchange="chooseInspector(this.value)" ${!inspectorsLoaded||!inspectorOptions.length?'disabled':''}>${choices}</select>
+      ${inspectorsLoaded&&!inspectorOptions.length?'<p class="small" style="color:var(--bad);margin-top:7px">ยังไม่มีรายชื่อในคอลัมน์ B กรุณาตรวจสอบ Sheet</p>':''}
+      <div class="muted small" style="line-height:1.8;margin-top:12px">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด → แนบรูป</div>
+      <button class="btn full" style="margin-top:15px" ${nameReady?'':'disabled'} onclick="go('buildings')">เริ่มตรวจความสะอาด →</button>
+    </div>
     <div class="kpis">
       <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
       <div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div>
@@ -455,10 +495,11 @@ function buildingCard(x){
   const total=x.floors.length;
   const done=x.floors.filter(f=>Boolean(completedToday(x.id,f))).length;
   const pct=total?Math.round(done/total*100):0;
-  return `<button class="listitem" onclick="ui.building='${x.id}';go('floors')"><span class="circle">🏢</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill teal">${total} ชั้น</span></span><span class="muted small">ตรวจครบวันนี้ ${done}/${total} ชั้น</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
+  return `<button class="listitem" onclick="if(requireInspector()){ui.building='${x.id}';go('floors')}"><span class="circle">🏢</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill teal">${total} ชั้น</span></span><span class="muted small">ตรวจครบวันนี้ ${done}/${total} ชั้น</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
 }
-function buildings(){if(MAPPING_STATE!=='ready')return mappingNotice();return `<h1>เลือกอาคาร</h1><p class="muted small" style="margin:5px 0 17px">ตรวจแยกอาคารและชั้น โดยมีมาตรฐานเดียวกันทุกประเภทพื้นที่</p>${BUILDINGS.map(buildingCard).join('')}`}
+function buildings(){if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';if(MAPPING_STATE!=='ready')return mappingNotice();return `<h1>เลือกอาคาร</h1><p class="muted small" style="margin:5px 0 17px">ตรวจแยกอาคารและชั้น โดยมีมาตรฐานเดียวกันทุกประเภทพื้นที่</p>${BUILDINGS.map(buildingCard).join('')}`}
 function floors(){
+  if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
   if(MAPPING_STATE!=='ready')return mappingNotice();
   const x=b();
   return `<button class="back" onclick="go('buildings')">‹ กลับหน้าเลือกอาคาร</button><h1>${esc(x.name)}</h1><p class="muted small" style="margin:4px 0 15px">ตรวจวันละ 1 รอบต่อชั้น · ${x.floors.length} ชั้น</p>${x.floors.map((f,i)=>{
@@ -493,7 +534,8 @@ function areaCard(t){
  </div>`;
 }
 function areas(){
- if(MAPPING_STATE!=='ready')return mappingNotice();
+  if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
+  if(MAPPING_STATE!=='ready')return mappingNotice();
  const todayRecord=completedToday(ui.building,ui.floor);if(todayRecord)return completedFloorView(todayRecord);
  const points=floorPoints(),total=points.length,count=floorCount(ui.building,ui.floor),pct=total?Math.round(count/total*100):0;
  return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button>
@@ -572,12 +614,13 @@ function flatResults(entry){
 async function finishFloor(){
   if(!photoStorageReady){notify('ระบบรูปยังไม่พร้อม จึงยังไม่บันทึกผล');return}
   if(busySaving){notify('กำลังบันทึก กรุณาอย่ากดซ้ำ');return}
+  if(!requireInspector())return;
   const points=floorPoints(),total=points.length;
   if(MAPPING_STATE!=='ready'||!total){notify('ยังไม่มีข้อมูล Mapping สำหรับชั้นนี้');return}
   if(floorCount(ui.building,ui.floor)!==total){notify(`กรุณาตรวจให้ครบ ${total}/${total} จุดก่อน`);return}
   const k=key(ui.building,ui.floor),draft=db.drafts[k];if(!draft)return;
   busySaving=true;
-  const record={...structuredClone(draft),id:'LOCAL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),finishedAt:now(),inspector:inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points),pendingCloud:true};
+  const record={...structuredClone(draft),id:'LOCAL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),finishedAt:now(),inspector:draft.inspector||inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points),pendingCloud:true};
   try{
     // Verify each local image exists BEFORE marking the inspection complete.
     const full=await hydrateForUpload(record);
@@ -800,8 +843,6 @@ function inspectionPhotoLinks(rec){
   return details?`<details style="margin-top:11px"><summary style="color:var(--teal);font-weight:600;cursor:pointer">ดูรายละเอียดและรูปหลักฐาน</summary><div style="margin-top:8px">${details}</div></details>`:'';
 }
 function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}${x.pendingCloud?' · รอยืนยัน Google Sheets':''}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
-function settings(){return `<button class="back" onclick="go('home')">‹ กลับหน้าแรก</button><h1>ตั้งค่าผู้ตรวจ</h1><p class="muted small" style="margin:5px 0 16px">ระบบนี้ใช้สำหรับหัวหน้าแม่บ้านเท่านั้น เลือกชื่อก่อนตรวจ</p><div class="card"><h2 style="margin-bottom:12px">หัวหน้าแม่บ้าน 3 คน</h2>${db.inspectors.map((n,i)=>`<div class="field" style="margin-bottom:12px"><label>ผู้ตรวจคนที่ ${i+1}</label><input class="input" id="inspector-${i}" maxlength="80" value="${esc(n)}"></div>`).join('')}<button class="btn full" onclick="saveInspectors()">บันทึกรายชื่อ</button></div><div class="card"><b>เลือกผู้ตรวจประจำรอบ</b><div style="margin-top:10px"><select class="select" onchange="db.activeInspector=Number(this.value);save();render()">${db.inspectors.map((n,i)=>`<option value="${i}" ${db.activeInspector===i?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>`}
-function saveInspectors(){let vals=db.inspectors.map((_,i)=>$id('inspector-'+i).value.trim());if(vals.some(x=>!x)){notify('กรุณาระบุชื่อครบทั้ง 3 คน');return}db.inspectors=vals;save();notify('บันทึกรายชื่อแล้ว');render()}
 function makeReport(){let s=summary(),period=ui.period==='all'?'ทั้งหมด':ui.period+' วันล่าสุด',building=ui.filterBuilding==='all'?'ทุกอาคาร':BUILDINGS.find(x=>x.id===ui.filterBuilding)?.name;const rows=s.rec.slice().reverse().map(x=>{let r=flatResults(x);return `<tr><td>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} / ${esc(x.floor)}</td><td>${date(x.finishedAt)}</td><td>${esc(x.inspector)}</td><td>${r.filter(z=>z.status==='pass').length}</td><td>${r.filter(z=>z.status==='fail').length}</td><td>${r.filter(z=>z.status==='repair').length}</td></tr>`}).join('');$id('report').innerHTML=`<div class="rp-title"><h1>CleanSpace – สรุปผลตรวจความสะอาด</h1><div>${esc(building)} · ${esc(period)} · วันที่ออกรายงาน ${date(now())}</div></div><h2 style="margin-top:15px">ภาพรวม</h2><p>รอบตรวจ ${s.rec.length} | ผ่านเกณฑ์ ${s.pass} จุด | ไม่ผ่านเกณฑ์ ${s.fail} จุด | แจ้งซ่อม ${s.repair} จุด | อัตราผ่าน ${s.rate}%</p><h2 style="margin-top:15px">ประวัติรอบตรวจ</h2><table><thead><tr><th>อาคาร / ชั้น</th><th>วันที่</th><th>ผู้ตรวจ</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th>แจ้งซ่อม</th></tr></thead><tbody>${rows||'<tr><td colspan="6">ไม่มีข้อมูล</td></tr>'}</tbody></table><h2>รายการติดตาม</h2><table><thead><tr><th>เลขที่</th><th>จุดตรวจ</th><th>ปัญหา</th><th>สถานะ</th></tr></thead><tbody>${s.tk.map(t=>`<tr><td>${esc(t.id)}</td><td>${esc(t.area)}</td><td>${esc(t.note)}</td><td>${t.status==='closed'?'ปิดแล้ว':'อยู่ระหว่างติดตาม'}</td></tr>`).join('')||'<tr><td colspan="4">ไม่มีรายการ</td></tr>'}</tbody></table><p style="margin-top:30px;font-size:10px">รายงานนี้สร้างจากข้อมูลล่าสุดใน Browser หลังการซิงก์ Google Sheets</p>`;window.print()}
 async function startCleanSpace(){
   try{await migrateLegacyPhotoStorage();photoStorageReady=true;await cleanupUnusedPhotoBlobs()}
