@@ -1,417 +1,856 @@
-/**
- * CleanSpace V3 - ONE inspection sheet, ONE ROW PER INSPECTION POINT.
- * Github Pages frontend stays unchanged. Each CASE has the same CaseID across its points.
- * Security: the current public JSONP / unauthenticated POST is DEMO ONLY.
- * Never use with real employee data until access to API is protected.
- * Drive photos are NOT automatically made public.
- * Photo retention: optional daily cleanup moves evidence older than 30 days to trash.
- *
- * A:H = summary values repeated on each point's row.
- * I:R = detail fields; Q/R are internal keys and can be hidden.
- */
-const SPREADSHEET_ID = '1QWW8KzLWUo3w9c6aLtPrAJTaxJsFyud_Uk4iBuNhGG8';
-const TAB_INSPECTIONS = 'CleanSpace_Inspections';
-const TAB_ISSUES = 'CleanSpace_Issues';
-const TAB_BUILDING_ZONES = 'Building Zone';
-const TAB_INSPECTORS = 'รายชื่อแม่บ้าน';
-const REPAIR_RAW_SPREADSHEET_ID = '1Xq97sWD2zOBk6zhgI5Cun_vEW6Y0MQkgLaoshskUmKE';
-const REPAIR_RAW_GID = 992618335;
-const TZ = 'Asia/Bangkok';
-const UNIFIED_HEADERS = ['CaseID','FinishedAt','Building','Floor','Inspector','Pass','Fail','Repair',
-  'Zone','InspectionPoint','Result','PassPhoto','FailBefore','FailComment','FailAfter',
-  'RepairFormOpenedAt','AreaID','ClientID'];
-const ISSUE_HEADERS = ['ID','Kind','InspectionID','Building','Floor','Status','UpdatedAt','RecordJSON'];
-const LEGACY_DETAILS = 'CleanSpace_Details';
-const LEGACY_MAP = 'CleanSpace_Client_Map';
-const BACKUP_PREFIX = 'CleanSpace_Inspections_Backup_Unified_';
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#078F9A"><title>CleanSpace | Mobile Inspection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--teal:#078f9a;--mint:#0ebba9;--dark:#153c43;--blue:#268bc8;--bg:#f2faf9;--white:#fff;--ink:#163a41;--muted:#759096;--line:#e2efef;--good:#16876d;--bad:#d34d62;--warn:#bc7822;--goodbg:#e7f8ef;--badbg:#fff0f3;--warnbg:#fff5e7;--shadow:0 12px 32px #123c4810}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#d9e9e9;color:var(--ink);font:400 13px 'Prompt',sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}button{touch-action:manipulation}h1,h2,h3,p{margin:0}h1{font-size:23px;line-height:1.35}h2{font-size:18px}h3{font-size:14px}.app{max-width:480px;min-height:100dvh;margin:auto;background:var(--bg);padding-bottom:100px;box-shadow:0 0 50px #1e454223}.header{position:sticky;top:0;z-index:15;background:#f2faf9eF;backdrop-filter:blur(15px);padding:15px 18px 12px;border-bottom:1px solid #e0eeee}.headrow,.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.logo{width:41px;height:41px;display:grid;place-items:center;background:linear-gradient(140deg,var(--teal),var(--mint));border-radius:15px;color:white;font-size:22px;box-shadow:0 6px 15px #078f9a35}.brand{font-size:20px;font-weight:700;letter-spacing:-.7px;line-height:1.2}.sub{font-size:10px;color:var(--muted)}.muted{color:var(--muted)}.small{font-size:11px}.micro{font-size:10px}.bold{font-weight:600}.main{padding:18px}.space{height:12px}.sectiontop{display:flex;align-items:center;justify-content:space-between;gap:9px;margin:18px 0 10px}.card{background:white;border:1px solid var(--line);border-radius:19px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}.hero{padding:19px;background:linear-gradient(122deg,#078f9a 4%,#0ebba9 75%,#2b9bcb);color:white;border:none;overflow:hidden;position:relative}.hero:after{content:"";position:absolute;right:-40px;top:-52px;width:190px;height:190px;border-radius:50%;border:35px solid #ffffff16;pointer-events:none}.hero > *{position:relative;z-index:1}.hero .muted{color:#e4ffff}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:14px;border:1px solid var(--line);border-radius:17px;background:white}.kpi .num{font-size:25px;font-weight:700;margin:3px 0}.kpi .caption{font-size:11px;color:var(--muted)}.kpi .symbol{font-size:17px}.btn{border:0;background:linear-gradient(110deg,var(--teal),var(--mint));color:white;padding:12px 15px;border-radius:13px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 5px 12px #078f9a24}.btn.secondary{color:var(--teal);background:#e6f8f5;box-shadow:none}.btn.outline{color:var(--dark);background:white;border:1px solid var(--line);box-shadow:none}.btn.ghost{background:transparent;color:var(--teal);box-shadow:none}.btn.danger{background:#d34d62}.btn.full{width:100%}.btn.sm{padding:9px 12px;min-height:36px;font-size:11px}.btn.inline{width:auto}.field{display:flex;flex-direction:column;gap:5px}.field label{font-size:11px;color:#526e75;font-weight:500}.input,.select,.textarea{width:100%;background:white;border:1px solid #dce9e9;border-radius:12px;padding:11px 12px;color:var(--ink);min-height:43px}.textarea{resize:vertical;min-height:75px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pill{display:inline-flex;align-items:center;gap:3px;border-radius:50px;padding:5px 9px;font-size:10px;font-weight:600;background:#edf5f5;color:#698489;white-space:nowrap}.pill.good{background:var(--goodbg);color:var(--good)}.pill.bad{background:var(--badbg);color:var(--bad)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.teal{background:#e0f7f3;color:var(--teal)}.progress{height:8px;background:#e1efee;border-radius:50px;overflow:hidden}.progress>div{height:100%;background:linear-gradient(90deg,var(--teal),var(--mint));border-radius:50px;transition:width .2s}.listitem{display:flex;gap:12px;align-items:center;text-align:left;background:white;border:1px solid var(--line);padding:14px;width:100%;border-radius:15px;margin-bottom:9px;color:inherit}.listitem .body{flex:1;min-width:0}.listitem .chev{font-size:21px;color:#a1b9bd}.circle{width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:#e3f7f3;color:var(--teal);font-size:19px}.barline{display:flex;align-items:center;gap:9px;margin:10px 0;font-size:11px}.barline .label{width:98px;flex-shrink:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.barline .rail{flex:1;background:#eaf4f4;height:11px;border-radius:20px;overflow:hidden}.barline .fill{background:linear-gradient(90deg,var(--teal),var(--blue));height:100%;border-radius:20px}.barline .value{width:40px;text-align:right;font-weight:600}.tabs{display:flex;gap:7px;overflow:auto;padding-bottom:4px}.tab{white-space:nowrap;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:white;color:#537078}.tab.active{background:var(--teal);border-color:var(--teal);color:white}.bottomnav{position:fixed;z-index:20;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,480px);padding:9px 15px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#ffffffed;backdrop-filter:blur(12px);display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.navbtn{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;color:#7e999e;border-radius:13px;padding:7px 2px;font-size:10px}.navbtn .ico{font-size:20px;line-height:1.1}.navbtn.active{background:#e8f7f5;color:var(--teal);font-weight:600}.back{border:0;background:transparent;color:var(--teal);font-weight:600;padding:4px 0 13px}.choicegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:10px}.choice{border:1px solid var(--line);border-radius:11px;background:#f8fbfb;padding:10px 3px;min-height:45px;font-size:11px;font-weight:500;color:#59747a}.choice.selected.good{background:var(--goodbg);color:var(--good);border-color:#99dbbc}.choice.selected.bad{background:var(--badbg);color:var(--bad);border-color:#ffacba}.choice.selected.warn{background:var(--warnbg);color:var(--warn);border-color:#ffd398}.criterion{padding:14px 0;border-bottom:1px solid #eaf1f1}.criterion:last-child{border-bottom:0}.criterion .title{font-size:12px;font-weight:600;line-height:1.6}.photo{width:74px;height:74px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}.notice{background:#eaf8f6;border:1px solid #c5eae4;color:#23665f;padding:12px;border-radius:12px;font-size:11px}.warnnotice{background:var(--warnbg);border-color:#f4dfbc;color:#91601d}.timeline{border-left:2px solid #d2ebe6;padding:0 0 12px 13px;margin-left:5px;position:relative;font-size:11px}.timeline:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--teal);position:absolute;left:-5px;top:3px}.empty{text-align:center;padding:25px 10px;color:var(--muted)}.empty .big{font-size:34px;margin-bottom:8px}.linkbtn{border:0;background:transparent;color:var(--teal);font-weight:600;font-size:11px;padding:5px}.hidden{display:none!important}.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);width:min(92%,440px);padding:12px 15px;background:#16494a;color:white;border-radius:13px;z-index:60;text-align:center;box-shadow:0 15px 40px #09262645}.spinner{height:14px;width:14px;border:2px solid #fff8;border-top-color:#fff;border-radius:50%;display:inline-block}.report-print{display:none}.rowwrap{display:flex;flex-wrap:wrap;gap:7px}.divider{height:1px;background:var(--line);margin:14px 0}.donut{width:164px;height:164px;flex-shrink:0;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--good) 0 var(--pass-end),var(--bad) var(--pass-end) var(--fail-end),var(--warn) var(--fail-end) 100%);display:grid;place-items:center;margin:auto}.donut.empty-donut{background:#e7f2f2}.donut .inside{width:116px;height:116px;border-radius:50%;background:white;display:grid;place-items:center;align-content:center;gap:2px}.statrow{display:flex;gap:12px;align-items:center}.statrow>div{flex:1}.statusdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.statusdot.good{background:var(--good)}.statusdot.bad{background:var(--bad)}.statusdot.warn{background:var(--warn)}@media(min-width:650px){.app{margin:14px auto;border-radius:24px;min-height:calc(100vh - 28px);overflow:hidden}.bottomnav{bottom:0;border-radius:17px 17px 0 0}}@media print{body{background:white}.app{display:none}.report-print{display:block!important;color:#123c43;font:12px 'Prompt',sans-serif;padding:18px}.report-print h1{font-size:24px}.report-print table{width:100%;border-collapse:collapse;margin:15px 0}.report-print td,.report-print th{border:1px solid #c9dfdf;padding:8px;text-align:left}.report-print th{background:#e5f7f4}.report-print .rp-title{border-bottom:3px solid #078f9a;padding-bottom:12px}}
 
-function ensureTab_(ss,name,headers){
-  let sh=ss.getSheetByName(name);
-  if(!sh){sh=ss.insertSheet(name)}
-  if(sh.getLastRow()===0){sh.getRange(1,1,1,headers.length).setValues([headers]);sh.setFrozenRows(1)}
-  return sh;
+/* Navigation: external repair form retains the original bottom-tab styling */
+.bottomnav a.navbtn{text-decoration:none;justify-content:center}
+
+/* External repair form link shares the original option button styling. */
+.repair-form-link{display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.repair-form-link:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* CleanSpace UI refinement: emphasize zone without adding a box */
+.area-zone{font-size:13px;font-weight:700;color:#087c85;line-height:1.5;margin:0 0 3px;overflow-wrap:anywhere}
+.area-title{font-size:14px;font-weight:600;line-height:1.5;color:var(--dark)}
+.area-meta{margin-top:5px;line-height:1.6}
+
+/* Thin focus border for the issue-description textarea only */
+.textarea:focus,.textarea:focus-visible{
+  outline:1px solid #74b9c5;
+  outline-offset:0;
+  border-color:#74b9c5;
+  box-shadow:none;
 }
-function setupCleanSpaceV3(){
-  const ss=SpreadsheetApp.openById(SPREADSHEET_ID);ss.setSpreadsheetTimeZone(TZ);
-  const sh=ensureTab_(ss,TAB_INSPECTIONS,UNIFIED_HEADERS);
-  ensureTab_(ss,TAB_ISSUES,ISSUE_HEADERS);
-  if(sh.getLastRow()>1&&String(sh.getRange(1,9).getDisplayValue())!=='Zone')
-    return 'Legacy format detected. Run migrateCleanSpaceUnified() first; do not manually overwrite columns.';
-  sh.getRange(1,1,1,18).setValues([UNIFIED_HEADERS]);
-  sh.getRange('B:B').setNumberFormat('dd/MM/yyyy HH:mm');
-  sh.getRange('D:D').setNumberFormat('@');
-  sh.setFrozenRows(1);
-  // Keep identifiers in the sheet for round-trip history, but minimize visual clutter.
-  sh.hideColumns(17,2);
-  return 'Unified sheet ready. Each inspection point is one row.';
+
+/* Repair list pagination, keeping CleanSpace visual language */
+.repair-pagination{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;margin:18px 0 4px}
+.repair-page-btn{min-width:34px;height:35px;padding:0 9px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#54777e;font-weight:600;font-size:12px}
+.repair-page-btn.active{background:var(--teal);border-color:var(--teal);color:#fff}
+.repair-page-btn:disabled{opacity:.3;cursor:not-allowed}
+.repair-ellipsis{padding:0 2px;color:var(--muted)}
+#repair-list-heading{scroll-margin-top:120px}
+/* Home: render at once; mapping data loads in the background. */
+.home-sync{display:flex;align-items:center;gap:8px;font-size:11px;color:#647f87;margin:10px 0 12px}
+.home-sync-dot{width:7px;height:7px;border-radius:50%;background:var(--mint);flex:0 0 7px}
+.home-sync-dot.loading{background:#e4ab54;animation:homepulse 1.3s infinite}
+.home-sync-dot.offline{background:var(--bad)}
+@keyframes homepulse{50%{opacity:.35}}
+.home-placeholder{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px}
+.home-placeholder-line{height:12px;width:68%;border-radius:8px;background:#e6f1f0;margin:7px 0}
+.home-placeholder-line.short{width:43%}
+
+/* Dashboard: three-category circular results and repair feed */
+.clean-chart-layout{display:flex;align-items:center;gap:18px;margin:17px 0;flex-wrap:wrap}
+.clean-chart-layout .donut{margin:0 auto}
+.clean-chart-legend{flex:1;min-width:128px;display:flex;flex-direction:column;gap:12px}
+.clean-chart-legend .legend-item{display:flex;align-items:center;gap:8px;font-size:11px}
+.clean-chart-legend .legend-item b{margin-left:auto;white-space:nowrap}
+.clean-chart-legend .legend-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.repair-summary-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.repair-summary-kpis .metric{border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;background:#f9fdfc}
+.repair-summary-kpis .metric b{font-size:20px;display:block;margin-top:3px}
+.repair-summary-kpis .metric .caption{font-size:10px;color:var(--muted)}
+.repair-feed-item{padding:12px 0;border-bottom:1px solid var(--line)}
+.repair-feed-item:last-child{border-bottom:none}
+@media(max-width:380px){.clean-chart-layout{justify-content:center}.clean-chart-legend{min-width:100%;gap:8px}}
+
+/* Dashboard refresh: vivid chart hues and compact label/value alignment */
+.dashboard-donut{background:conic-gradient(#04B88B 0 var(--pass-end),#F04D69 var(--pass-end) var(--fail-end),#F5A12C var(--fail-end) 100%)}
+.dashboard-donut.empty-donut{background:#e7f2f2}
+.clean-chart-layout{gap:12px;flex-wrap:nowrap}
+.clean-chart-legend{min-width:0;gap:13px}
+.clean-chart-legend .legend-item{display:flex;align-items:center;justify-content:flex-start;gap:6px;white-space:nowrap}
+.clean-chart-legend .legend-item .legend-label{min-width:0}
+.clean-chart-legend .legend-item b{margin-left:5px;white-space:nowrap;font-size:11px}
+.clean-chart-legend .legend-dot{width:11px;height:11px}
+.repair-count-pill{background:#DDF3FA;color:#087B98;border:1px solid #BDE7F0}
+@media(max-width:390px){.dashboard-donut{width:140px;height:140px}.dashboard-donut .inside{width:99px;height:99px}.clean-chart-layout{gap:9px}.clean-chart-legend .legend-item{gap:5px;font-size:10px}.clean-chart-legend .legend-item b{font-size:10px;margin-left:2px}}
+
+/* Dashboard layout update: centered donut and 100% stacked building chart */
+.clean-chart-layout{justify-content:center;gap:16px;max-width:370px;margin:20px auto 18px;flex-wrap:nowrap}
+.clean-chart-layout .donut{margin:0;flex:0 0 164px}
+.clean-chart-legend{flex:0 1 auto;min-width:0;gap:15px}
+.clean-chart-legend .legend-item{justify-content:flex-start;gap:6px}
+.clean-chart-legend .legend-item b{margin-left:4px}
+.building-chart-legend{display:flex;justify-content:center;gap:13px;flex-wrap:wrap;margin:15px 0 18px;font-size:10px}
+.building-chart-legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.building-stacked-list{max-width:390px;margin:0 auto}
+.building-stacked-item{margin:0 0 17px}
+.building-stacked-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;gap:8px;font-size:11px}
+.building-stacked-head b{font-size:12px}
+.building-stacked-track{height:15px;background:#e8f1f1;border-radius:999px;display:flex;overflow:hidden;width:100%}
+.building-stacked-track .segment{height:100%;min-width:0}
+.building-stacked-track .segment.pass{background:#04B88B}
+.building-stacked-track .segment.fail{background:#F04D69}
+.building-stacked-track .segment.repair{background:#F5A12C}
+.building-stacked-note{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;font-size:10px;color:var(--muted);margin-top:5px}
+.building-stacked-note .active{color:#3c636a}
+@media(max-width:390px){.clean-chart-layout{gap:12px}.clean-chart-layout .donut{flex-basis:140px}.clean-chart-legend{gap:11px}.building-chart-legend{gap:9px}}
+</style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
+<script>
+'use strict';
+const STORE='cleanspace_mobile_v6_2026';
+const PHOTO_DB_NAME='CleanSpace_Photos_V1';
+const PHOTO_STORE='evidence';
+let photoDBPromise=null;
+let previewURLs=[];
+let busySaving=false;
+let photoStorageReady=false;
+function photoDatabase(){
+  if(!('indexedDB' in window))return Promise.reject(Error('เบราว์เซอร์นี้ไม่รองรับ IndexedDB'));
+  if(!photoDBPromise)photoDBPromise=new Promise((resolve,reject)=>{
+    const request=indexedDB.open(PHOTO_DB_NAME,1);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(PHOTO_STORE))request.result.createObjectStore(PHOTO_STORE)};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error||Error('ไม่สามารถเปิด IndexedDB'));
+    request.onblocked=()=>reject(Error('IndexedDB ถูกใช้งานโดยแท็บอื่น'));
+  }).catch(err=>{photoDBPromise=null;throw err});
+  return photoDBPromise;
 }
-function dateValue_(value){const d=value instanceof Date?value:new Date(value);if(isNaN(d.getTime()))throw Error('Invalid FinishedAt');return d}
-function dayTH_(v){return Utilities.formatDate(dateValue_(v),TZ,'yyyy-MM-dd')}
-function norm_(v){return String(v||'').trim().toLowerCase().replace(/\s+/g,' ')}
-function casePrefix_(v){return 'CASE-'+Utilities.formatDate(dateValue_(v),TZ,'ddMMyy')+'-'}
-function nextCaseId_(sh,finished){
-  const prefix=casePrefix_(finished);let max=0;
-  if(sh.getLastRow()>1)sh.getRange(2,1,sh.getLastRow()-1,1).getDisplayValues().forEach(r=>{
-    if(r[0].startsWith(prefix)&&/^\d+$/.test(r[0].slice(prefix.length)))max=Math.max(max,Number(r[0].slice(prefix.length)));
+async function photoWrite(id,blob){
+  const db=await photoDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PHOTO_STORE,'readwrite');
+    tx.objectStore(PHOTO_STORE).put(blob,id);
+    tx.oncomplete=()=>resolve(id);
+    tx.onerror=()=>reject(tx.error||Error('ไม่สามารถเก็บรูปใน IndexedDB'));
+    tx.onabort=()=>reject(tx.error||Error('พื้นที่เก็บรูปไม่เพียงพอ'));
   });
-  return prefix+String(max+1).padStart(3,'0');
 }
-/**
- * Evidence hierarchy:
- * CleanSpace Evidence / YYYY-MM / Building / Floor X / CASE-...-pass.jpg
- * Month is based on the recorded inspection date in Thailand.
- * Files expire 30 x 24 hours after actual upload (file creation), not folder/month date.
- * Do NOT publicly share the root or child folders.
- */
-const EVIDENCE_RETENTION_DAYS = 30;
-const EVIDENCE_CLEANUP_BATCH_LIMIT = 400; // upper bound for one cleanup execution
-
-function driveFolder_(){
-  const props=PropertiesService.getScriptProperties();
-  const id=props.getProperty('CLEANSPACE_EVIDENCE_FOLDER_ID');
-  if(id)return DriveApp.getFolderById(id);
-  const folder=DriveApp.createFolder('CleanSpace Evidence');
-  props.setProperty('CLEANSPACE_EVIDENCE_FOLDER_ID',folder.getId());
-  return folder;
-}
-function safeFolderName_(name){
-  const safe=String(name||'').trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').replace(/\s+/g,' ').slice(0,90);
-  if(!safe||safe==='.'||safe==='..')throw Error('Invalid building/floor folder name');
-  return safe;
-}
-function childFolder_(parent,name){
-  const matches=parent.getFoldersByName(name);
-  return matches.hasNext()?matches.next():parent.createFolder(name);
-}
-function evidenceFolderFor_(finishedAt,building,floor){
-  const root=driveFolder_();
-  const month=Utilities.formatDate(dateValue_(finishedAt),TZ,'yyyy-MM');
-  const monthFolder=childFolder_(root,month);
-  const buildingFolder=childFolder_(monthFolder,safeFolderName_(building));
-  return childFolder_(buildingFolder,'ชั้น '+safeFolderName_(floor));
-}
-function photoUrl_(value,filename,targetFolder){
-  const raw=String(value||'');if(!raw)return '';
-  if(raw==='ดูรูป')throw Error('Photo has link label without a valid Drive URL');
-  if(/^https:\/\/drive\.google\.com\//i.test(raw))return raw;
-  const match=raw.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/);
-  if(!match)throw Error('Unsupported image value; expected Drive link or JPG/PNG/WebP data URL');
-  if(!targetFolder)throw Error('Missing target evidence folder');
-  const bytes=Utilities.base64Decode(match[2].replace(/\s/g,''));
-  if(bytes.length>6*1024*1024)throw Error('Image exceeds 6 MB');
-  const suffix=match[1]==='image/png'?'.png':match[1]==='image/webp'?'.webp':'.jpg';
-  return targetFolder.createFile(Utilities.newBlob(bytes,match[1],filename+suffix)).getUrl();
-}
-
-/**
- * Install one daily trigger. Run this manually once after reviewing retention policy.
- * Running setupCleanSpaceV3() does NOT enable deletion.
- */
-function installCleanSpacePhotoCleanup(){
-  driveFolder_();
-  const handler='cleanupCleanSpacePhotos';
-  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===handler).forEach(t=>ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger(handler).timeBased().everyDays(1).atHour(3).inTimezone(TZ).create();
-  return 'Daily cleanup trigger installed (approx. 03:00 Asia/Bangkok)';
-}
-
-/**
- * Move photos older than 30 days to Drive trash; do not touch other Drive files.
- * Drive trash may still consume storage until it is emptied permanently.
- * No parent folders are removed so next uploads can reuse them safely.
- * Re-run on subsequent days if the per-execution batch limit is reached.
- */
-function cleanupCleanSpacePhotos(){
-  const props=PropertiesService.getScriptProperties();
-  const rootId=props.getProperty('CLEANSPACE_EVIDENCE_FOLDER_ID');
-  if(!rootId)return {trashed:0,reason:'Evidence root not configured'};
-  const lock=LockService.getScriptLock();
-  if(!lock.tryLock(1000))return {trashed:0,reason:'Another CleanSpace job is running'};
-  try{
-    const root=DriveApp.getFolderById(rootId);
-    const cutoff=Date.now()-EVIDENCE_RETENTION_DAYS*24*60*60*1000;
-    let trashed=0,scanned=0,stopped=false;
-    function visit(folder){
-      if(stopped)return;
-      const files=folder.getFiles();
-      while(files.hasNext()){
-        if(trashed>=EVIDENCE_CLEANUP_BATCH_LIMIT){stopped=true;return}
-        const f=files.next();scanned++;
-        if(f.getDateCreated().getTime()<cutoff){f.setTrashed(true);trashed++}
-      }
-      const folders=folder.getFolders();
-      while(folders.hasNext()&&!stopped)visit(folders.next());
-    }
-    visit(root);
-    const result={trashed,scanned,hitBatchLimit:stopped,cutoff:new Date(cutoff).toISOString()};
-    console.log(JSON.stringify(result));
-    return result;
-  }finally{lock.releaseLock()}
-}
-function areaItems_(rec){
-  const defs=new Map((rec.pointDefinitions||[]).map(x=>[String(x.id),x]));
-  return Object.entries(rec.areas||{}).filter(([,v])=>v&&['pass','fail','repair'].includes(v.status))
-    .map(([id,r])=>({id,r,d:defs.get(String(id))||{name:id,zone:''}}));
-}
-function linkText_(cell,url){
-  if(!/^https:\/\/drive\.google\.com\//i.test(url))return;
-  cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText('ดูรูป').setLinkUrl(url).build());
-}
-function writeCaseRows_(sh,rec,caseId,clientId,upload){
-  const areas=areaItems_(rec);if(!areas.length)throw Error('No valid areas');
-  const finished=dateValue_(rec.finishedAt),name=String(rec.buildingName||'').trim(),floor=String(rec.floor||'').trim();
-  if(!name||!floor)throw Error('Missing building name or floor');
-  const count=s=>areas.filter(x=>x.r.status===s).length;
-  // Create an evidence folder only when there are new embedded images.
-  const hasNewImages=upload&&areas.some(({r})=>[r.before,r.after].some(v=>typeof v==='string'&&v.startsWith('data:image/')));
-  const targetFolder=hasNewImages?evidenceFolderFor_(finished,name,floor):null;
-  const rows=areas.map(({id,r,d},i)=>{
-    const prefix=caseId+'-'+String(i+1).padStart(2,'0');
-    const img=(v,s)=>upload?photoUrl_(v,prefix+'-'+s,targetFolder):String(v||'');
-    return [caseId,finished,name,floor,String(rec.inspector||''),count('pass'),count('fail'),count('repair'),
-      String(d.zone||''),String(d.name||id),r.status,
-      r.status==='pass'?img(r.before,'pass'):'',
-      r.status==='fail'?img(r.before,'before'):'',
-      r.status==='fail'?String(r.note||''):'',
-      r.status==='fail'?img(r.after,'after'):'',
-      String(r.formOpenedAt||''),String(id),String(clientId||rec.id||caseId)];
+async function photoRead(id){
+  const db=await photoDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PHOTO_STORE,'readonly');
+    const req=tx.objectStore(PHOTO_STORE).get(id);
+    req.onsuccess=()=>resolve(req.result||null);
+    req.onerror=()=>reject(req.error||Error('ไม่สามารถอ่านรูป'));
   });
-  const at=sh.getLastRow()+1;
-  sh.getRange(at,1,rows.length,18).setValues(rows);
-  sh.getRange(at,2,rows.length,1).setNumberFormat('dd/MM/yyyy HH:mm');
-  sh.getRange(at,4,rows.length,1).setNumberFormat('@');
-  rows.forEach((r,i)=>[12,13,15].forEach(c=>linkText_(sh.getRange(at+i,c),r[c-1])));
-  return rows.length;
 }
-function readUnifiedRows_(sh){
-  if(!sh||sh.getLastRow()<2)return [];
-  const rng=sh.getRange(2,1,sh.getLastRow()-1,18),vals=rng.getValues(),rich=rng.getRichTextValues();
-  return vals.map((r,i)=>({row:r,rich:rich[i]})).filter(o=>o.row[0]);
-}
-function rawImageLink_(r,rich,idx){
-  return rich[idx]?.getLinkUrl()||String(r[idx]||'');
-}
-function readAllInspections_(ss){
-  const sh=ss.getSheetByName(TAB_INSPECTIONS);
-  if(!sh||sh.getLastRow()<2)return [];
-  if(String(sh.getRange(1,9).getDisplayValue())!=='Zone')throw Error('Run migrateCleanSpaceUnified() before loading the new format');
-  const byCase=new Map();
-  readUnifiedRows_(sh).forEach(({row:r,rich})=>{
-    const caseId=String(r[0]);let item=byCase.get(caseId);
-    if(!item){
-      const dt=dateValue_(r[1]);
-      item={id:String(r[17]||caseId),caseId,finishedAt:dt.toISOString(),building:String(r[2]),buildingName:String(r[2]),floor:String(r[3]),inspector:String(r[4]),areas:{},pointDefinitions:[]};
-      byCase.set(caseId,item);
-    }
-    const id=String(r[16]||'area-'+item.pointDefinitions.length);
-    const status=String(r[10]||'');
-    item.pointDefinitions.push({id,name:String(r[9]||id),zone:String(r[8]||''),checks:[]});
-    item.areas[id]={status,note:String(r[13]||''),before:status==='pass'?rawImageLink_(r,rich,11):rawImageLink_(r,rich,12),
-      after:rawImageLink_(r,rich,14),resolved:status==='fail',formOpenedAt:String(r[15]||'')};
+async function photoDelete(id){
+  const db=await photoDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(PHOTO_STORE,'readwrite');
+    tx.objectStore(PHOTO_STORE).delete(id);
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||Error('ไม่สามารถลบรูป'));
   });
-  return Array.from(byCase.values());
 }
-function putInspection_(ss,rec){
-  if(!rec||!rec.id||!rec.finishedAt||!rec.buildingName||!rec.floor)throw Error('Incomplete inspection record');
-  const sh=ensureTab_(ss,TAB_INSPECTIONS,UNIFIED_HEADERS);
-  if(String(sh.getRange(1,9).getDisplayValue())!=='Zone')throw Error('Run migrateCleanSpaceUnified() first');
-  const rows=readUnifiedRows_(sh);
-  const id=String(rec.id);
-  const earlier=rows.find(x=>String(x.row[17])===id);
-  if(earlier)return {caseId:String(earlier.row[0]),idempotent:true};
-  const clash=rows.find(x=>norm_(x.row[2])===norm_(rec.buildingName)&&String(x.row[3])===String(rec.floor)&&dayTH_(x.row[1])===dayTH_(rec.finishedAt));
-  if(clash)return {duplicate:true,existingId:String(clash.row[0])};
-  const caseId=nextCaseId_(sh,rec.finishedAt);
-  writeCaseRows_(sh,rec,caseId,id,true);
-  return {caseId};
+function isPhotoRef(v){return typeof v==='string'&&v.startsWith('idb:')}
+function photoRefKey(v){return v.slice(4)}
+function dataURLBlob(str){
+  const parts=String(str).match(/^data:(image\/(?:jpeg|png|webp));base64,(.*)$/s);
+  if(!parts)throw Error('รูปภาพ Base64 ไม่รองรับ');
+  const raw=atob(parts[2]);const bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  return new Blob([bytes],{type:parts[1]});
 }
-
-/**
- * Safe migration supports both V2 summary + details and old V1 JSON column I.
- * Creates a COMPLETE backup of the original inspection tab before changing it.
- * Leaves CleanSpace_Details and CleanSpace_Client_Map in place for audit; hide/delete them
- * manually only AFTER verifying the migrated rows and Drive links.
- */
-function migrateCleanSpaceUnified(){
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-    const ss=SpreadsheetApp.openById(SPREADSHEET_ID),sh=ss.getSheetByName(TAB_INSPECTIONS);
-    if(!sh)throw Error('Cannot find CleanSpace_Inspections');
-    if(String(sh.getRange(1,9).getDisplayValue())==='Zone')return 'Already unified — no changes';
-    const oldSummary=sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,Math.min(9,sh.getLastColumn())).getValues():[];
-    const details=ss.getSheetByName(LEGACY_DETAILS),mapSheet=ss.getSheetByName(LEGACY_MAP);
-    const oldDetails=[];
-    if(details&&details.getLastRow()>1){
-      const rng=details.getRange(2,1,details.getLastRow()-1,10);
-      const v=rng.getDisplayValues(),rich=rng.getRichTextValues();
-      v.forEach((r,i)=>oldDetails.push({caseId:String(r[0]),zone:r[1],point:r[2],status:r[3],pass:rich[i][4]?.getLinkUrl()||r[4],
-        before:rich[i][5]?.getLinkUrl()||r[5],comment:r[6],after:rich[i][7]?.getLinkUrl()||r[7],opened:r[8],areaId:r[9]}));
-    }
-    const clientByCase=new Map();
-    if(mapSheet&&mapSheet.getLastRow()>1){mapSheet.getRange(2,1,mapSheet.getLastRow()-1,2).getDisplayValues().forEach(x=>clientByCase.set(x[1],x[0]));}
-    const grouped=new Map();oldDetails.forEach(d=>{if(!grouped.has(d.caseId))grouped.set(d.caseId,[]);grouped.get(d.caseId).push(d)});
-    const seen=new Set(),assembled=[];
-    const migrationCounters=new Map();
-    oldSummary.forEach(r=>{const match=String(r[0]||'').match(/^(CASE-\d{6}-)(\d+)$/);if(match)migrationCounters.set(match[1],Math.max(migrationCounters.get(match[1])||0,Number(match[2])))});
-    function migratedCaseId_(original,when){
-      if(/^CASE-\d{6}-\d+$/.test(original))return original;
-      const prefix=casePrefix_(when);
-      const next=(migrationCounters.get(prefix)||0)+1;migrationCounters.set(prefix,next);
-      return prefix+String(next).padStart(3,'0');
-    }
-    oldSummary.forEach((r,i)=>{
-      const key=String(r[0]||'').trim();if(!key||seen.has(key))return;seen.add(key);
-      const fromDetail=grouped.get(key)||[];
-      let rec;
-      if(fromDetail.length){
-        rec={id:clientByCase.get(key)||key,finishedAt:dateValue_(r[1]).toISOString(),buildingName:String(r[2]),floor:String(r[3]),inspector:String(r[4]),pointDefinitions:[],areas:{}};
-        fromDetail.forEach((d,j)=>{const aid=d.areaId||'legacy-'+j;rec.pointDefinitions.push({id:aid,zone:d.zone,name:d.point});
-          rec.areas[aid]={status:d.status,before:d.status==='pass'?d.pass:d.before,after:d.after,note:d.comment,formOpenedAt:d.opened};});
-      }else if(r[8]){
-        try{rec=JSON.parse(String(r[8]));if(!rec||!rec.id)throw Error('missing ID');}
-        catch(e){throw Error('Invalid JSON in row '+(i+2)+': '+e.message)}
-        rec.buildingName=rec.buildingName||String(r[2]||'');rec.finishedAt=rec.finishedAt||dateValue_(r[1]).toISOString();
-        rec.pointDefinitions=rec.pointDefinitions||[];
-      }else throw Error('No details / JSON for row '+(i+2)+'. No changes made.');
-      if(!areaItems_(rec).length)throw Error('No points in row '+(i+2)+'. No changes made.');
-      assembled.push({caseId:migratedCaseId_(key,rec.finishedAt),rec});
-    });
-    // The source is fully decoded before any modifications. The backup is retained.
-    const backupName=BACKUP_PREFIX+Utilities.formatDate(new Date(),TZ,'yyyyMMdd_HHmmss');
-    sh.copyTo(ss).setName(backupName);
-    // First clear old cells; preserve original sheet name and external references.
-    if(sh.getLastRow()>1)sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).clearContent();
-    if(sh.getMaxColumns()<18)sh.insertColumnsAfter(sh.getMaxColumns(),18-sh.getMaxColumns());
-    sh.getRange(1,1,1,18).setValues([UNIFIED_HEADERS]);
-    for(const {caseId,rec} of assembled)writeCaseRows_(sh,rec,caseId,rec.id,true);
-    // Remove unused stale rows/cells (only after successful write).
-    const used=sh.getLastRow();if(sh.getMaxRows()>used)sh.deleteRows(used+1,sh.getMaxRows()-used);
-    sh.getRange('B:B').setNumberFormat('dd/MM/yyyy HH:mm');sh.getRange('D:D').setNumberFormat('@');
-    sh.setFrozenRows(1);sh.hideColumns(17,2);
-    return 'Unified '+assembled.length+' cases in '+TAB_INSPECTIONS+'. Backup: '+backupName+'. Older detail/map tabs retained.';
-  }finally{lock.releaseLock()}
+function blobAsDataURL(blob){return new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
+})}
+function draftPhotoKey(draft,area,field){return 'draft/'+draft.startedAt+'/'+area+'/'+field}
+function photoPreview(value){
+  if(isPhotoRef(value))return `data-photo-key="${esc(photoRefKey(value))}" style="margin-top:7px;display:none"`;
+  // Legacy data URLs only appear until migration is successful.
+  return `src="${esc(value)}" style="margin-top:7px"`;
 }
-function readLegacyIssues_(ss){
-  const sh=ss.getSheetByName(TAB_ISSUES);
-  if(!sh||sh.getLastRow()<2)return {tickets:[],actions:[]};
-  const rows=sh.getRange(2,1,sh.getLastRow()-1,8).getValues();
-  const tickets=[],actions=[];
-  rows.forEach(r=>{try{const item=JSON.parse(r[7]);if(!item||!item.id)return;
-    if(item.kind==='repair'||r[1]==='repair')tickets.push(item);
-    else if(item.kind==='clean'||r[1]==='clean')actions.push(item);
-  }catch(err){}});
-  return {tickets,actions};
-}
-function syntheticIssues_(records,legacy){
-  const tickets=legacy.tickets.slice(),actions=legacy.actions.slice();
-  const seen=new Set([...tickets,...actions].map(x=>String(x.inspectionId)+'|'+String(x.zone||'')+'|'+String(x.area||'')+'|'+String(x.kind||'')));
-  records.forEach(rec=>{
-    (rec.pointDefinitions||[]).forEach((p,i)=>{
-      const r=rec.areas?.[p.id];if(!r||!['repair','fail'].includes(r.status))return;
-      const kind=r.status==='repair'?'repair':'clean';
-      const key=String(rec.id)+'|'+String(p.zone||'')+'|'+String(p.name||'')+'|'+kind;
-      if(seen.has(key))return;seen.add(key);
-      const item={id:(kind==='repair'?'MTN-':'CL-')+String(rec.caseId||rec.id)+'-'+(i+1),kind,
-        inspectionId:rec.id,building:rec.building,buildingName:rec.buildingName,
-        floor:rec.floor,zone:p.zone||'',area:p.name||'',criterion:'',inspector:rec.inspector,
-        note:r.note||'',before:r.before||'',after:r.after||'',
-        status:kind==='repair'?'form_opened':'closed',formOpenedAt:r.formOpenedAt||'',
-        createdAt:rec.finishedAt,history:[{at:rec.finishedAt,description:kind==='repair'?'เปิดฟอร์มแจ้งซ่อม':'ดำเนินการแก้ไขความสะอาด'}]};
-      (kind==='repair'?tickets:actions).push(item);
-    });
-  });
-  return {tickets,actions};
-}
-function putLegacyIssue_(ss,msg){
-  const sh=ensureTab_(ss,TAB_ISSUES,ISSUE_HEADERS);
-  const issue=msg.issue,kind=msg.kind;
-  if(!issue||!issue.id||!['repair','clean'].includes(kind))throw Error('Invalid issue');
-  const row=[String(issue.id),kind,String(issue.inspectionId||''),String(issue.buildingName||issue.building||''),String(issue.floor||''),String(issue.status||''),new Date(),JSON.stringify({...issue,kind})];
-  const at=rowOf_(sh,issue.id);
-  if(at>0)sh.getRange(at,1,1,row.length).setValues([row]);else sh.appendRow(row);
-  sh.getRange(at>0?at:sh.getLastRow(),7).setNumberFormat('dd/MM/yyyy HH:mm');
-}
-
-// Read names from column B, starting row 2. Do not return blank or duplicate entries.
-function inspectorNames_(ss){
-  const sh=ss.getSheetByName(TAB_INSPECTORS);
-  if(!sh)throw Error('ไม่พบแท็บ รายชื่อแม่บ้าน');
-  if(sh.getLastRow()<2)return [];
-  return [...new Set(sh.getRange(2,2,sh.getLastRow()-1,1).getDisplayValues()
-    .map(r=>String(r[0]||'').trim()).filter(Boolean))];
-}
-
-function doGet(e){
- const p=(e&&e.parameter)||{};
- try{
-  if(String(p.action||'ping')==='ping')return reply_({ok:true,service:'CleanSpace V3'},p.callback);
-  const ss=SpreadsheetApp.openById(SPREADSHEET_ID);
-  if(p.action==='buildingZones')return reply_({ok:true,buildingZones:buildingZones_(ss),inspectors:inspectorNames_(ss)},p.callback);
-  if(p.action==='load'){
-    const completed=readAllInspections_(ss);
-    let repairResult;try{repairResult={repairRequests:repairRaw_(),repairDataAvailable:true,repairDataError:''}}
-    catch(err){repairResult={repairRequests:[],repairDataAvailable:false,repairDataError:String(err.message||err)}}
-    const issueData=syntheticIssues_(completed,readLegacyIssues_(ss));
-    return reply_({ok:true,buildingZones:buildingZones_(ss),inspectors:inspectorNames_(ss),completed,...issueData,...repairResult},p.callback);
+async function hydratePhotoPreviews(){
+  // Create object URLs rather than inserting base64 strings into the DOM.
+  previewURLs.forEach(url=>URL.revokeObjectURL(url));previewURLs=[];
+  const images=[...document.querySelectorAll('img[data-photo-key]')];
+  for(const img of images){
+    try{
+      const key=img.getAttribute('data-photo-key');
+      const blob=await photoRead(key);
+      if(!blob){img.alt='ไม่พบรูปในเครื่อง';continue}
+      if(!img.isConnected)continue;
+      const url=URL.createObjectURL(blob);previewURLs.push(url);
+      img.src=url;img.style.display='block';
+    }catch(err){console.warn('Preview failed:',err)}
   }
-  return reply_({ok:false,error:'Unknown action'},p.callback);
- }catch(err){return reply_({ok:false,error:String(err.message||err)},p.callback)}
 }
-function doPost(e){
- try{
-  if(!e||!e.postData||!e.postData.contents)throw Error('Missing request body');
-  const msg=JSON.parse(e.postData.contents);if(!['inspection','issue'].includes(msg.operation))throw Error('Unknown operation');
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-    const ss=SpreadsheetApp.openById(SPREADSHEET_ID);
-    if(msg.operation==='issue'){putLegacyIssue_(ss,msg);return reply_({ok:true,operation:'issue'})}
-    const result=putInspection_(ss,msg.record);
-    return reply_({ok:!result.duplicate,...result,error:result.duplicate?'Already inspected today':''});
-  }finally{lock.releaseLock()}
- }catch(err){return reply_({ok:false,error:String(err.message||err)})}
-}
-function buildingZones_(ss){
-  const sh=ss.getSheetByName(TAB_BUILDING_ZONES);if(!sh)throw Error('ไม่พบแท็บ Building Zone');
-  if(sh.getLastRow()<2)return [];
-  const data=sh.getRange(2,1,sh.getLastRow()-1,5).getDisplayValues();
-  let building='',floor='';const out=[];
-  data.forEach((r,i)=>{const b=String(r[1]||'').trim(),f=String(r[2]||'').trim();
-    if(b&&b!==building){building=b;floor='';}
-    if(f)floor=f;
-    const zone=String(r[3]||'').trim(),point=String(r[4]||'').trim();
-    if(building&&floor&&point)out.push({building,floor,zone,point,row:i+2});
+async function cleanupUnusedPhotoBlobs(){
+  // Delete abandoned replacements (e.g. a photo removed after changing Pass/Fail).
+  const active=new Set();
+  for(const d of Object.values(db.drafts||{}))photoIdsFromRecord(d).forEach(id=>active.add(id));
+  for(const rec of db.completed||[])photoIdsFromRecord(rec).forEach(id=>active.add(id));
+  for(const rec of [...(db.tickets||[]),...(db.actions||[])])for(const field of ['before','after'])if(isPhotoRef(rec[field]))active.add(photoRefKey(rec[field]));
+  const idb=await photoDatabase();
+  const keys=await new Promise((resolve,reject)=>{
+    const r=idb.transaction(PHOTO_STORE,'readonly').objectStore(PHOTO_STORE).getAllKeys();
+    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
   });
+  for(const id of keys)if(!active.has(id))await photoDelete(id);
+}
+function photoIdsFromRecord(record){
+  const ids=[];
+  for(const answer of Object.values(record?.areas||{}))for(const f of ['before','after'])if(isPhotoRef(answer?.[f]))ids.push(photoRefKey(answer[f]));
+  return [...new Set(ids)];
+}
+async function migrateLegacyPhotoStorage(){
+  // Important: do not remove old base64 until each image is committed in IndexedDB.
+  let changed=false;
+  for(const [group,records] of [ ['draft',Object.values(db.drafts||{})],['completed',db.completed||[]],['ticket',db.tickets||[]],['action',db.actions||[]] ]){
+    for(const record of records){
+      const parent=group==='draft'||group==='completed'?Object.values(record.areas||{}):[record];
+      let i=0;
+      for(const answer of parent){
+        for(const field of ['before','after']){
+          const value=answer?.[field];
+          if(typeof value!=='string'||!value.startsWith('data:image/'))continue;
+          const id='legacy/'+group+'/'+(record.id||record.startedAt||'unknown')+'/'+(i++)+'/'+field;
+          await photoWrite(id,dataURLBlob(value));
+          answer[field]='idb:'+id;changed=true;
+        }
+      }
+    }
+  }
+  for(const rec of db.completed||[]){
+    if(String(rec.id||'').startsWith('LOCAL-') && !rec.caseId && !rec.pendingCloud){rec.pendingCloud=true;changed=true}
+  }
+  if(changed){
+    // Drop duplicated completed-issue photos only after their copies are in IDB.
+    if(!save())throw Error('ย้ายรูปแล้วแต่บันทึกข้อมูลย่อไม่ได้ กรุณาอย่าล้างข้อมูลเว็บ');
+  }
+}
+async function hydrateForUpload(rec){
+  const out=structuredClone(rec);
+  for(const answer of Object.values(out.areas||{}))for(const field of ['before','after']){
+    if(isPhotoRef(answer?.[field])){
+      const key=photoRefKey(answer[field]),blob=await photoRead(key);
+      if(!blob)throw Error('ไม่พบรูปหลักฐานในเครื่อง: '+key);
+      answer[field]=await blobAsDataURL(blob);
+    }
+  }
   return out;
 }
-function reply_(obj,callback){
-  const data=JSON.stringify(obj).replace(/</g,'\\u003c');
-  if(callback){
-    if(!/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(callback))return ContentService.createTextOutput('Invalid callback');
-    return ContentService.createTextOutput(callback+'('+data+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+async function retryPendingInspections(){
+  const pending=db.completed.filter(x=>x.pendingCloud);
+  if(!pending.length){notify('ไม่มีเคสรอซิงก์');return}
+  if(busySaving){notify('กำลังส่งข้อมูลอยู่');return}
+  busySaving=true;
+  try{
+    for(const rec of pending){
+      const payload=await hydrateForUpload(rec);
+      delete payload.pendingCloud;
+      await cloudPost({operation:'inspection',record:payload});
+    }
+    // A retry only sends the request; keep the pending indicator until Cloud confirms it.
+    // No full-width toast on successful dispatch.
+  }catch(err){notify('ส่งข้อมูลไม่สำเร็จ: '+err.message)}
+  finally{busySaving=false}
+}
+
+// DEMO bridge only. Public JSONP is NOT suitable for personal or confidential data.
+const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbwQFmxOo5XEA1ECYtPLywda8oEgrTJOx8jgGNiBlpw_HCr_5ZzjkswjRaMoB2-H_y-fIg/exec';
+function cloudPublicCopy(obj){
+  // Keep compressed inspection photos in the record so Apps Script can upload them to Drive.
+  // Remove duplicated issue arrays (same photos already live in record.areas).
+  if(obj?.operation==='inspection')return {operation:'inspection',record:obj.record};
+  return obj;
+}
+function cloudPost(msg){
+  if (!CLOUD_API_URL) return Promise.reject(Error('ยังไม่ได้ตั้งค่า API'));
+  // Opaque no-cors response is NOT proof of a successful write.
+  return fetch(CLOUD_API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(cloudPublicCopy(msg))});
+}
+// Repair requests are read from the separate Google Form response spreadsheet.
+let repairRequests=[];
+let repairDataAvailable=false;
+let repairDataError='';
+let repairFilters={status:'all',type:'all',building:'all',query:''};
+const REPAIR_PAGE_SIZE=10;
+let repairPage=1;
+let cloudLoading=false;
+function loadCloud(){
+  if(!CLOUD_API_URL||cloudLoading)return;
+  cloudLoading=true;cloudError='';
+  const callbackName='csCloud'+Date.now()+Math.floor(Math.random()*99999);
+  const tag=document.createElement('script');
+  let timer;
+  function cleanup(){clearTimeout(timer);cloudLoading=false;try{delete window[callbackName]}catch(err){}tag.remove()}
+  function fail(message){
+    cleanup();cloudError=message;
+    // Keep the last successfully loaded building list instead of replacing Home with an error page.
+    if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=message}
+    if(ui.page==='home'||ui.page==='buildings')render();
+    notify(message);
   }
-  return ContentService.createTextOutput(data).setMimeType(ContentService.MimeType.JSON);
+  window[callbackName]=(response)=>{
+    cleanup();
+    if(!response||!response.ok){
+      cloudError='Google Sheets ยังไม่พร้อม: '+(response?.error||'ไม่ทราบสาเหตุ');
+      if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=cloudError}
+      if(ui.page==='home'||ui.page==='buildings')render();notify(cloudError);return;
+    }
+    try{
+      applyBuildingZones(response.buildingZones);
+      cacheBuildingZones(response.buildingZones);
+      cloudError='';cloudReady=true;
+    }catch(err){
+      cloudError='ข้อมูล Building Zone ไม่ถูกต้อง: '+err.message;
+      if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=cloudError}
+    }
+    // The list is provided by the current Sheet, not the browser's legacy settings.
+    inspectorOptions=Array.isArray(response.inspectors)?[...new Set(response.inspectors.map(x=>String(x||'').trim()).filter(Boolean))]:[];
+    inspectorsLoaded=true;
+    if(!inspectorOptions.includes(selectedInspector))selectedInspector='';
+    // A successful cloud response is authoritative. Deleted Sheet rows must not
+    // reappear from an old localStorage cache on the next sync.
+    const received=Array.isArray(response.completed)?response.completed:[];
+    // A Cloud read is the acknowledgement for no-cors POST. Preserve unconfirmed photos.
+    const confirmed=db.completed.filter(x=>x.pendingCloud&&received.some(y=>String(y.id)===String(x.id)));
+    db.completed=[...received,...db.completed.filter(x=>x.pendingCloud&&!received.some(y=>String(y.id)===String(x.id)))];
+    db.tickets=Array.isArray(response.tickets)?response.tickets:[];
+    db.actions=Array.isArray(response.actions)?response.actions:[];
+    repairRequests=Array.isArray(response.repairRequests)?response.repairRequests:[];
+    repairPage=1;
+    repairDataAvailable=response.repairDataAvailable===true;
+    repairDataError=String(response.repairDataError||'');
+    for(const k of Object.keys(db.drafts)){const d=db.drafts[k];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay()||completedToday(d.building,d.floor))delete db.drafts[k]}
+    const saved=save();render();
+    if(saved)for(const item of confirmed)for(const id of photoIdsFromRecord(item))photoDelete(id).catch(console.warn);
+    if(cloudError)notify(cloudError);
+  };
+  timer=setTimeout(()=>fail('เชื่อมต่อ Google Sheets ไม่สำเร็จ · สามารถลองซิงก์ใหม่ได้'),15000);
+  tag.onerror=()=>fail('ไม่สามารถเชื่อม Google Sheets ได้ · กรุณาลองซิงก์ใหม่');
+  tag.src=CLOUD_API_URL+'?action=load&callback='+callbackName+'&_='+Date.now();
+  document.head.appendChild(tag);
 }
-/**
- * Read-only Google Form repair dashboard.
- * WARNING: This endpoint uses public JSONP, so returning full names and telephone
- * numbers exposes them to anyone who can request the published Apps Script URL.
- * DO NOT deploy this version as "Anyone" until authenticated access is added.
- * Restrict access to authorized organization users before using real contact data.
- */
-function repairRaw_(){
-  const ss=SpreadsheetApp.openById(REPAIR_RAW_SPREADSHEET_ID);
-  const sh=ss.getSheets().find(s=>s.getSheetId()===REPAIR_RAW_GID);
-  if(!sh)throw Error('ไม่พบ Sheet gid '+REPAIR_RAW_GID);
-  const last=sh.getLastRow();if(last<2)return [];
-  const values=sh.getRange(2,1,last-1,11).getValues();
-  const display=sh.getRange(2,1,last-1,11).getDisplayValues();
-  return values.map((r,i)=>{
-    const d=display[i],rawDate=r[1];
-    const reportedAt=rawDate instanceof Date&&!isNaN(rawDate.getTime())?rawDate.toISOString():String(d[1]||'').trim();
-    const floorText=String(d[4]||'').trim(),fm=floorText.match(/\d+(?:\.\d+)?/);
-    // getDisplayValues() preserves phone formatting and leading zeros as shown in Sheet.
-    const rawName=String(d[2]||'').trim(),rawPhone=String(d[3]||'').trim();
-    return {id:'FORM-'+(i+2),reportedAt,name:rawName,phone:rawPhone,
-      floor:fm?fm[0]:'',building:String(d[5]||'').trim(),job:String(d[6]||'').trim(),type:String(d[7]||'').trim(),status:String(d[9]||'').trim(),note:String(d[10]||'').trim()};
-  }).filter(x=>x.reportedAt||x.job||x.building);
+
+const TYPES=[
+{id:'executive',name:'พื้นที่ผู้บริหาร',icon:'🏛️',checks:['พื้นที่โดยรวมสะอาดและเป็นระเบียบ','โต๊ะรับรอง เฟอร์นิเจอร์ และอุปกรณ์จัดวางเรียบร้อย','ไม่มีขยะหรือสิ่งของวางตกค้างในพื้นที่','ห้องพร้อมใช้งานและสร้างภาพลักษณ์ที่ดี']},
+{id:'restroom',name:'ห้องน้ำ',icon:'🚻',checks:['สุขภัณฑ์สะอาด พร้อมใช้งาน','พื้นแห้ง สะอาด ไม่ลื่น','อ่างล้างมือและกระจกสะอาด ไม่มีคราบ','กระดาษชำระ/สบู่ เพียงพอ','ถังขยะไม่ล้น และไม่มีกลิ่น']},
+{id:'pantry',name:'Pantry',icon:'☕',checks:['ซิงค์สะอาด ไม่มีคราบ/ไม่มีเศษอาหาร','ถังขยะไม่ล้น และเปลี่ยนถุงขยะเรียบร้อย','เคาน์เตอร์สะอาด ไม่มีคราบอาหาร/เครื่องดื่ม','พื้นสะอาด แห้ง อุปกรณ์ส่วนกลางจัดเก็บเป็นระเบียบ']},
+{id:'common',name:'พื้นที่ส่วนกลาง',icon:'🏢',checks:['พื้นสะอาด ไม่มีขยะ/คราบสกปรก','ไฟส่องสว่างใช้งานปกติ','ฝ้าเพดานเรียบร้อย ไม่มีรอยรั่ว/คราบน้ำ','ผนังและกระจกสะอาด','อุปกรณ์/จอ LED พร้อมใช้งาน']},
+{id:'meeting',name:'ห้องประชุม',icon:'🪑',checks:['Whiteboard ลบเรียบร้อย','โต๊ะและเก้าอี้จัดเรียงเรียบร้อย','ไม่มีขยะหรือสิ่งของตกค้าง','อุปกรณ์ AV/สายเชื่อมต่อจัดเก็บเรียบร้อย','ห้องประชุมพร้อมใช้งาน']},
+{id:'office',name:'พื้นที่สำนักงาน',icon:'💻',checks:['ไฟบริเวณสำนักงานส่องสว่างใช้งานปกติ','พื้นที่ส่วนกลางสะอาด','ถังขยะเรียบร้อย ไม่ล้น','ทางเดินไม่มีสิ่งกีดขวาง']},
+{id:'elevator',name:'ลิฟท์',icon:'🛗',checks:['พื้นลิฟต์สะอาด ไม่มีขยะ','ผนังและกระจกลิฟต์สะอาด','ปุ่มกดลิฟต์สะอาด','ไม่มีสิ่งของตกค้างภายในลิฟต์','บริเวณโดยรอบหน้าลิฟต์สะอาด']},
+{id:'stairs',name:'บันไดหนีไฟ',icon:'🚪',checks:['พื้นบันไดสะอาด ไม่มีขยะ','ราวจับสะอาด','ไม่มีสิ่งกีดขวางทางเดิน','ไม่มีการวางสิ่งของในพื้นที่']},
+{id:'outdoor',name:'พื้นที่ภายนอกอาคาร',icon:'🌳',checks:['ทางเข้า-ออกอาคารสะอาด','พื้นทางเดินสะอาด ไม่มีขยะ','ถังขยะไม่ล้น','พื้นที่โดยรอบสะอาดและเป็นระเบียบ']},
+{id:'special',name:'พื้นที่พิเศษ',icon:'✨',checks:['พื้นที่โดยรอบสะอาด ไม่มีขยะหรือสิ่งสกปรก','องค์สักการะและแท่นบูชาสะอาดเรียบร้อย','ภาชนะและอุปกรณ์สักการะจัดวางเป็นระเบียบ','ไม่มีดอกไม้แห้ง สิ่งถวายเก่า หรือสิ่งของตกค้าง','พื้นที่พร้อมสำหรับการสักการะและใช้งาน']},
+{id:'support',name:'ห้องสนับสนุนการปฏิบัติงาน',icon:'📦',checks:['พื้นที่สะอาด ไม่มีขยะหรือฝุ่นสะสม','อุปกรณ์และวัสดุจัดเก็บเป็นระเบียบ','ไม่มีสิ่งของกีดขวางทางเดินหรือทางเข้า-ออก','ถังขยะเรียบร้อย ไม่ล้น และจัดเก็บถูกต้อง']}
+];
+// Mapping จาก Google Sheets แท็บ Building Zone เท่านั้น — ไม่ใช้ค่าอาคาร/ชั้นจำลอง
+let BUILDINGS=[];
+let MAPPING_STATE='loading';
+let MAPPING_MESSAGE='กำลังอ่านข้อมูล Building Zone จาก Google Sheets';
+let mappingRows=[];
+const MAPPING_CACHE_KEY='cleanspace_building_zone_cache_v1';
+let cloudReady=false;
+let cloudError='';
+function restoreBuildingZoneCache(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(MAPPING_CACHE_KEY)||'null');
+    if(saved && Array.isArray(saved.rows) && saved.rows.length){
+      applyBuildingZones(saved.rows);
+      MAPPING_MESSAGE='แสดงข้อมูลอาคารที่โหลดไว้ล่าสุด';
+      return true;
+    }
+  }catch(err){console.warn('Building Zone cache not available:',err)}
+  return false;
 }
+function cacheBuildingZones(rows){
+  try{localStorage.setItem(MAPPING_CACHE_KEY,JSON.stringify({rows,savedAt:new Date().toISOString()}))}
+  catch(err){console.warn('Cannot cache Building Zone:',err)}
+}
+function homeSyncLabel(){
+  if(cloudError)return BUILDINGS.length?'แสดงข้อมูลอาคารที่โหลดไว้ล่าสุด · ซิงก์ไม่สำเร็จ':'ยังโหลดข้อมูลอาคารไม่ได้ · กรุณาลองซิงก์อีกครั้ง';
+  if(cloudLoading)return BUILDINGS.length?'กำลังอัปเดตข้อมูลเบื้องหลัง':'กำลังดึงรายชื่ออาคาร';
+  return cloudReady?'ข้อมูลอัปเดตแล้ว':BUILDINGS.length?'แสดงรายชื่ออาคารที่โหลดไว้ล่าสุด':'กำลังเตรียมข้อมูลอาคาร';
+}
+
+function norm(s){return String(s??'').trim().replace(/\s+/g,' ').toLowerCase()}
+function typeFor(point){
+ const n=norm(point);
+ const aliases=[['executive',/ผู้บริหาร/],['restroom',/ห้องน้ำ|สุขา|toilet|restroom/],['pantry',/pantry|ห้องอาหาร|โรงอาหาร/],['meeting',/ประชุม|meeting/],['office',/สำนักงาน|office/],['elevator',/ลิฟท์|ลิฟต์|elevator|lift/],['stairs',/บันไดหนีไฟ|fire stair/],['outdoor',/ภายนอกอาคาร|รอบตัวอาคาร/],['special',/พื้นที่พิเศษ|สักการะ/],['support',/สนับสนุนการปฏิบัติงาน/],['common',/ส่วนกลาง|common/]];
+ const id=aliases.find(([,re])=>re.test(n))?.[0];
+ return TYPES.find(t=>t.id===id)||null;
+}
+function stableId(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return 'bz'+(h>>>0).toString(36)}
+function applyBuildingZones(rows){
+ if(!Array.isArray(rows))throw Error('รูปแบบ Building Zone ไม่ถูกต้อง');
+ const names=new Map(), uniques=new Set(), cleaned=[];
+ for(const rec of rows){
+  const building=String(rec.building??'').trim(),floor=String(rec.floor??'').trim(),zone=String(rec.zone??'').trim(),point=String(rec.point??'').trim();
+  if(!building||!floor||!point)continue;
+  const unique=[building,floor,zone,point].map(norm).join('|');
+  if(uniques.has(unique))continue;uniques.add(unique);
+  const id=stableId(unique),tmpl=typeFor(point);
+  const area={id,name:point,zone,icon:tmpl?.icon||'📍',checks:tmpl?.checks||[],standardId:tmpl?.id||''};
+  if(!names.has(building))names.set(building,{id:'b'+names.size,name:building,floors:[],pointsByFloor:{}});
+  const obj=names.get(building);
+  if(!obj.pointsByFloor[floor]){obj.floors.push(floor);obj.pointsByFloor[floor]=[]}
+  obj.pointsByFloor[floor].push(area);cleaned.push({building,floor,zone,point,id});
+ }
+ if(!cleaned.length)throw Error('ไม่พบแถวที่มีข้อมูล อาคาร ชั้น และจุดตรวจครบใน Building Zone');
+ BUILDINGS=Array.from(names.values());mappingRows=cleaned;
+ MAPPING_STATE='ready';MAPPING_MESSAGE='โหลด Building Zone แล้ว '+cleaned.length+' จุดตรวจ';
+ if(!BUILDINGS.some(x=>x.id===ui.building)){ui.building=BUILDINGS[0].id;ui.floor=BUILDINGS[0].floors[0]}
+ else if(!b()?.floors.includes(ui.floor))ui.floor=b().floors[0];
+}
+function floorPoints(building=ui.building,floor=ui.floor){return BUILDINGS.find(x=>x.id===building)?.pointsByFloor?.[floor]||[]}
+function mappingNotice(){return `<div class="card"><b>${esc(MAPPING_MESSAGE)}</b><p class="muted small" style="margin:8px 0">ตรวจชื่อแท็บ Building Zone และ Deploy Apps Script เวอร์ชันใหม่ก่อนเริ่มตรวจงาน</p><button class="btn secondary full" onclick="loadCloud()">↻ โหลดข้อมูล Building Zone อีกครั้ง</button></div>`}
+
+const base={inspectors:[],activeInspector:-1,completed:[],drafts:{},tickets:[],actions:[],logs:[],demo:true};
+// The inspector must be chosen anew when the page is opened. Sheet is the source of truth.
+let inspectorOptions=[];
+let selectedInspector='';
+let inspectorsLoaded=false;
+function load(){try{const v=JSON.parse(localStorage.getItem(STORE));return v&&Array.isArray(v.completed)?Object.assign(structuredClone(base),v):structuredClone(base)}catch(e){return structuredClone(base)}}
+let db=load();let ui={page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',ticketFilter:'all',historyFilter:'all',selectedTicket:null};
+function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('ไม่สามารถเก็บข้อมูลย่อได้ กรุณาอย่าล้างข้อมูลเว็บไซต์');return false}}
+function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return selectedInspector||'ยังไม่ได้เลือกผู้ตรวจ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
+// วันตรวจใช้เวลาไทย (Asia/Bangkok) ทั้งเว็บและ Apps Script
+const DAILY_TZ='Asia/Bangkok';
+function thaiDay(value=new Date()){
+  const d=value instanceof Date?value:new Date(value);
+  return new Intl.DateTimeFormat('en-CA',{timeZone:DAILY_TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+}
+function buildingLabel(building){return BUILDINGS.find(x=>x.id===building)?.name||String(building||'')}
+function sameBuilding(record,building){
+  const current=buildingLabel(building);
+  return norm(record.buildingName||record.building)===norm(current) ||
+    (!record.buildingName && record.building===building);
+}
+function completedToday(building,floor){
+  return db.completed.filter(x=>sameBuilding(x,building)&&String(x.floor)===String(floor)&&
+    x.finishedAt&&thaiDay(x.finishedAt)===thaiDay()).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)))[0]||null;
+}
+function todayProgress(building,floor){
+  const total=floorPoints(building,floor).length;
+  const record=completedToday(building,floor);
+  return {total,count:record?total:floorCount(building,floor),record};
+}
+function activeDraft(){return db.drafts[key(ui.building,ui.floor)]||null}function ensureDraft(){if(!inspectorOptions.includes(selectedInspector))throw Error('กรุณาเลือกชื่อผู้ตรวจ');let k=key(ui.building,ui.floor);if(!db.drafts[k]||thaiDay(db.drafts[k].startedAt)!==thaiDay())db.drafts[k]={building:ui.building,floor:ui.floor,inspector:inspectName(),startedAt:now(),areas:{}};return db.drafts[k]}function areaAnswers(building,floor,area){const d=db.drafts[key(building,floor)];if(!d?.startedAt||thaiDay(d.startedAt)!==thaiDay())return {};return d.areas?.[area]||{}}function areaDone(area, building=ui.building, floor=ui.floor){
+  const r=areaAnswers(building,floor,area);
+  return Boolean((r.status==='repair' && r.formOpenedAt) || (r.before && (r.status==='pass' || r.status==='fail' && r.note?.trim() && r.after && r.resolved===true)));
+}
+function floorCount(building,floor){return floorPoints(building,floor).filter(t=>areaDone(t.id,building,floor)).length}
+function lastCompleted(building,floor){return db.completed.filter(x=>sameBuilding(x,building)&&String(x.floor)===String(floor)).sort((x,y)=>String(y.finishedAt).localeCompare(String(x.finishedAt)))[0]}
+function header(){return `<div class="headrow"><div class="logo">✦</div><div><div class="brand">CleanSpace<span style="color:var(--mint)">.</span></div><div class="sub">Cleaning Monitoring System</div></div><div style="margin-left:auto"><span class="pill teal">หัวหน้าแม่บ้าน</span></div></div>`}
+const REPAIR_FORM_URL='https://docs.google.com/forms/d/e/1FAIpQLSfkOdFFNkoIGk4kIBxe2ZK1y3W-f4Q4qCzX7vV_2lw9JWZy4Q/viewform';
+function nav(){
+  return [['home','⌂','หน้าแรก'],['buildings','▦','ตรวจงาน'],['tickets','🔧','แจ้งซ่อม'],['dashboard','▥','Dashboard']]
+    .map(([p,ico,label])=>`<button class="navbtn ${ui.page===p?'active':''}" onclick="go('${p}')"><span class="ico">${ico}</span>${label}</button>`).join('');
+}
+function requireInspector(){
+  if(inspectorOptions.includes(selectedInspector))return true;
+  notify('กรุณาเลือกชื่อหัวหน้าแม่บ้านก่อนเริ่มตรวจ');
+  if(ui.page!=='home'){ui.page='home';render()}
+  return false;
+}
+function chooseInspector(value){
+  selectedInspector=inspectorOptions.includes(value)?value:'';
+  render();
+}
+function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history})[ui.page]();hydratePhotoPreviews().catch(console.warn);window.scrollTo({top:0,behavior:'instant'})}
+function go(p){
+  if(['buildings','floors','areas','checklist'].includes(p)&&!requireInspector())return;
+  ui.page=p;render();
+}
+function gotoFloor(building,floorIndex){
+  if(!requireInspector())return;
+  ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas');
+}
+function gotoArea(area){if(!requireInspector())return;ui.area=area;go('checklist')}
+
+function home(){
+  const cs=db.completed.filter(x=>x.finishedAt&&thaiDay(x.finishedAt)===thaiDay());
+  const total=cs.length;
+  const failed=cs.reduce((n,x)=>n+flatResults(x).filter(r=>r.status==='fail').length,0);
+  const open=repairRequests.filter(x=>repairStatus(x.status)==='In progress').length;
+  const statusClass=cloudError?'offline':cloudLoading?'loading':'';
+  const buildingList=BUILDINGS.length?BUILDINGS.map(buildingCard).join(''):
+    `<div class="home-placeholder" aria-label="กำลังโหลดข้อมูลอาคาร"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>
+     <div class="home-placeholder" aria-hidden="true"><div class="home-placeholder-line"></div><div class="home-placeholder-line short"></div></div>`;
+  const choices=inspectorsLoaded
+    ? `<option value="">— เลือกชื่อหัวหน้าแม่บ้าน —</option>${inspectorOptions.map(n=>`<option value="${esc(n)}" ${selectedInspector===n?'selected':''}>${esc(n)}</option>`).join('')}`
+    : '<option value="">กำลังโหลดรายชื่อจาก Google Sheets...</option>';
+  const nameReady=inspectorOptions.includes(selectedInspector);
+  return `<div style="margin-bottom:14px"><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${nameReady?esc(selectedInspector):'ตรวจความสะอาดประจำวัน'}</h1><div class="muted small">${date(now())} · ${nameReady?'พร้อมเริ่มตรวจ':'กรุณาเลือกผู้ตรวจ'}</div></div>
+    <div class="card" style="padding:19px;border:1px solid #c9e9e5;background:linear-gradient(145deg,#ffffff,#edfaf7)">
+      <div class="small bold" style="color:var(--teal)">เริ่มต้นการตรวจงาน</div>
+      <h2 style="margin:6px 0 12px">เลือกหัวหน้าแม่บ้าน</h2>
+      <label for="inspectorSelect" class="muted small" style="display:block;margin-bottom:6px">รายชื่อจาก Google Sheets · รายชื่อแม่บ้าน</label>
+      <select id="inspectorSelect" class="select" style="font-size:14px;font-weight:500" onchange="chooseInspector(this.value)" ${!inspectorsLoaded||!inspectorOptions.length?'disabled':''}>${choices}</select>
+      ${inspectorsLoaded&&!inspectorOptions.length?'<p class="small" style="color:var(--bad);margin-top:7px">ยังไม่มีรายชื่อในคอลัมน์ B กรุณาตรวจสอบ Sheet</p>':''}
+      <div class="muted small" style="line-height:1.8;margin-top:12px">เลือกอาคาร → ชั้น → เลือกผลตรวจแต่ละการ์ด → แนบรูป</div>
+      <button class="btn full" style="margin-top:15px" ${nameReady?'':'disabled'} onclick="go('buildings')">เริ่มตรวจความสะอาด →</button>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
+      <div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div>
+      <div class="kpi"><span class="symbol">🔧</span><div class="num" style="color:var(--warn)">${repairDataAvailable?open:'–'}</div><div class="caption">แจ้งซ่อมที่ยังไม่ปิด</div></div>
+      <div class="kpi"><span class="symbol">🏢</span><div class="num">${BUILDINGS.length||'–'}</div><div class="caption">อาคารในระบบ</div></div>
+    </div>
+    <div class="sectiontop"><h2>อาคารที่ต้องตรวจ</h2><span class="pill teal">${BUILDINGS.length?BUILDINGS.length+' อาคาร':'กำลังโหลด'}</span></div>
+    <div class="home-sync"><span class="home-sync-dot ${statusClass}"></span><span>${esc(homeSyncLabel())}</span>${cloudError?'<button class="linkbtn" onclick="loadCloud()">ลองใหม่</button>':''}</div>
+    ${db.completed.some(x=>x.pendingCloud)?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${db.completed.filter(x=>x.pendingCloud).length} เคสรอยืนยันการบันทึกใน Google Sheets <button class="btn secondary sm" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
+    ${buildingList}`;
+}
+function buildingCard(x){
+  const total=x.floors.length;
+  const done=x.floors.filter(f=>Boolean(completedToday(x.id,f))).length;
+  const pct=total?Math.round(done/total*100):0;
+  return `<button class="listitem" onclick="if(requireInspector()){ui.building='${x.id}';go('floors')}"><span class="circle">🏢</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill teal">${total} ชั้น</span></span><span class="muted small">ตรวจครบวันนี้ ${done}/${total} ชั้น</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
+}
+function buildings(){if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';if(MAPPING_STATE!=='ready')return mappingNotice();return `<h1>เลือกอาคาร</h1><p class="muted small" style="margin:5px 0 17px">ตรวจแยกอาคารและชั้น โดยมีมาตรฐานเดียวกันทุกประเภทพื้นที่</p>${BUILDINGS.map(buildingCard).join('')}`}
+function floors(){
+  if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
+  if(MAPPING_STATE!=='ready')return mappingNotice();
+  const x=b();
+  return `<button class="back" onclick="go('buildings')">‹ กลับหน้าเลือกอาคาร</button><h1>${esc(x.name)}</h1><p class="muted small" style="margin:4px 0 15px">ตรวจวันละ 1 รอบต่อชั้น · ${x.floors.length} ชั้น</p>${x.floors.map((f,i)=>{
+    const p=todayProgress(x.id,f),prev=lastCompleted(x.id,f),pct=p.total?Math.round(p.count/p.total*100):0;
+    const label=p.record?'<span class="pill good">✓ ตรวจครบวันนี้</span>':p.count?`<span class="pill teal">กำลังตรวจ ${p.count}/${p.total}</span>`:'<span class="pill">รอตรวจวันนี้</span>';
+    const desc=p.record?`ตรวจแล้ว ${p.total}/${p.total} จุด · 100% · ${time(p.record.finishedAt)}`:`${p.count}/${p.total} จุดของวันนี้${prev?' · ตรวจล่าสุด '+date(prev.finishedAt):''}`;
+    return `<button class="listitem" onclick="gotoFloor('${x.id}',${i})"><span class="circle">${esc(f)}</span><span class="body"><span class="row between"><b>ชั้น ${esc(f)}</b>${label}</span><div class="progress" style="margin:8px 0 5px"><div style="width:${pct}%"></div></div><span class="muted micro">${desc}</span></span><span class="chev">›</span></button>`;
+  }).join('')}`;
+}
+function completedFloorView(rec){
+  const data=flatResults(rec);
+  return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button><div class="card" style="margin-top:8px"><span class="pill good">✓ ตรวจครบวันนี้</span><h1 style="margin:10px 0">${esc(b().name)} · ชั้น ${esc(ui.floor)}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}${rec.pendingCloud?' · รอยืนยัน Google Sheets':''}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">ชั้นนี้บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="go('floors')">กลับหน้าเลือกชั้น</button>`;
+}
+
+function areaCard(t){
+ const r=areaAnswers(ui.building,ui.floor,t.id);
+ const done=areaDone(t.id);
+ const opts=[['pass','✓','ผ่านเกณฑ์','good'],['fail','✕','ไม่ผ่านเกณฑ์','bad'],['repair','🔧','แจ้งซ่อม','warn']];
+ return `<div class="card" id="area-${t.id}">
+ <div class="row between"><div class="row" style="align-items:flex-start;min-width:0;flex:1"><span class="circle" style="flex-shrink:0">${t.icon}</span><div style="min-width:0">${t.zone?`<div class="area-zone">โซน ${esc(t.zone)}</div>`:''}<h3 class="area-title">${esc(t.name)}</h3></div></div>${done?'<span class="pill good">✓ ตรวจครบ</span>':r.status?'<span class="pill warn">รอข้อมูล</span>':'<span class="pill">ยังไม่ตรวจ</span>'}</div>
+ <div style="background:#f7fbfa;border-radius:12px;padding:10px 12px;margin-top:12px">${t.checks.length?t.checks.map((c,i)=>`<div style="display:flex;gap:9px;font-size:11px;line-height:1.7;padding:4px 0"><span style="color:var(--teal);font-weight:600">${i+1}.</span><span>${esc(c)}</span></div>`).join(''):'<div class="muted small">ยังไม่มีมาตรฐานข้อย่อยสำหรับชื่อจุดตรวจนี้ กรุณาตรวจชื่อใน Building Zone หรือเพิ่มคำจับคู่ใน typeFor()</div>'}</div>
+ <div class="small bold" style="margin-top:12px">ผลการตรวจโดยรวม</div>
+ <div class="choicegrid">${opts.map(([v,ic,label,cls])=>`<button class="choice ${r.status===v?'selected '+cls:''}" onclick="setAreaStatus('${t.id}','${v}')">${ic} ${label}</button>`).join('')}</div>
+ ${r.status?`<div style="padding:12px;margin-top:11px;border:1px solid var(--line);border-radius:12px;background:#fbfefe">
+ ${r.status==='fail'?`<div class="field"><label>ระบุจุดที่ไม่ผ่านเกณฑ์ <span style="color:var(--bad)">*</span></label><textarea class="textarea" placeholder="เช่น พื้นเปียก มีคราบอ่างล้างมือ" oninput="updateAreaIssue('${t.id}','note',this.value)">${esc(r.note||'')}</textarea></div>`:''}
+ ${r.status==='repair'?`<a class="btn full" style="text-decoration:none" href="${REPAIR_FORM_URL}" target="_blank" rel="noopener noreferrer" onclick="markRepairFormOpened('${t.id}')">🔧 กดแจ้งซ่อมผ่าน Google Form ↗</a><div class="muted small" style="margin-top:9px">ระบบจะบันทึกสถานะการแจ้งซ่อม และเปิดแบบฟอร์มเพื่อกรอกรายละเอียด</div>`:''}
+ ${r.status!=='repair'?`<div style="margin-top:10px"><label class="small bold">${r.status==='pass'?'รูปหลักฐานการตรวจ':'รูปก่อนแก้ไข'} <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','before')">${r.before?`<img class="photo" ${photoPreview(r.before)} alt="รูปหลักฐาน">`:''}</div>`:''}
+ ${r.status==='fail'?`<div style="margin-top:12px"><label class="small bold">รูปหลังแก้ไข <span style="color:var(--bad)">*</span></label><input type="file" accept="image/*" style="width:100%;font-size:11px;margin-top:6px" onchange="uploadAreaPhoto(event,'${t.id}','after')">${r.after?`<img class="photo" ${photoPreview(r.after)} alt="รูปหลังแก้ไข">`:''}</div><label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:13px"><input type="checkbox" ${r.resolved?'checked':''} onchange="updateAreaIssue('${t.id}','resolved',this.checked)" style="width:19px;height:19px;accent-color:var(--teal)">ดำเนินการแก้ไขเรียบร้อยแล้ว</label><div class="muted micro" style="margin-top:7px">บันทึกผลเดิมว่าไม่ผ่านเกณฑ์ แม้แก้ไขเรียบร้อยแล้ว เพื่อเก็บประวัติ</div>`:''}
+ 
+ </div>`:''}
+ ${done?'<div class="notice" style="margin-top:10px">✓ ข้อมูลครบสำหรับจุดนี้</div>':''}
+ </div>`;
+}
+function areas(){
+  if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
+  if(MAPPING_STATE!=='ready')return mappingNotice();
+ const todayRecord=completedToday(ui.building,ui.floor);if(todayRecord)return completedFloorView(todayRecord);
+ const points=floorPoints(),total=points.length,count=floorCount(ui.building,ui.floor),pct=total?Math.round(count/total*100):0;
+ return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button>
+ <div class="row between"><div><div class="muted small">${esc(b().name)}</div><h1>ชั้น ${esc(ui.floor)}</h1></div><span class="pill ${count===total?'good':'teal'}">${count}/${total} จุด</span></div>
+ <div class="card" style="margin-top:14px"><div class="row between"><b>ความคืบหน้าการตรวจ</b><b style="color:var(--teal)">${pct}%</b></div><div class="progress" style="margin:12px 0"><div style="width:${pct}%"></div></div><div class="muted small">${count===total?'ตรวจครบทุกจุดแล้ว พร้อมบันทึกผล':'ตรวจวันละ 1 รอบ · แสดงเฉพาะจุดตรวจตาม Building Zone'}</div></div>
+ <h2 style="margin:17px 0 12px">จุดตรวจความสะอาด (${total})</h2>
+ ${points.map(t=>areaCard(t)).join('')}
+ <button class="btn full" ${total>0&&count===total?'':'disabled'} onclick="finishFloor()">✓ บันทึกผลการตรวจ</button>
+ <p class="muted micro" style="text-align:center;margin-top:9px">${count===total?'กดบันทึกแล้วกลับหน้าเลือกชั้น':'กรุณากรอกผลตรวจและแนบรูปให้ครบ '+total+' จุดก่อนบันทึก'}</p>`;
+}
+
+function choice(i,status,icon,label,cls,r){return `<button class="choice ${r?.status===status?'selected '+cls:''}" onclick="setCheck(${i},'${status}')">${icon} ${label}</button>`}
+function checklist(){return areas()}
+function setCheck(i,status){setAreaStatus(ui.area,status)}
+function updateIssue(i,key,value){updateAreaIssue(ui.area,key,value)}
+async function uploadAreaPhoto(ev,area,field){
+  if(!photoStorageReady){notify('ระบบเก็บรูปยังไม่พร้อม กรุณารีเฟรชหลังตรวจพื้นที่ว่าง');return}
+  if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
+ const f=ev.target.files?.[0];if(!f)return;
+ if(!f.type.startsWith('image/')){notify('กรุณาเลือกไฟล์รูปภาพ');return}
+  try{
+    const photo=await resizePhotoBlob(f);
+    const d=ensureDraft(),id=draftPhotoKey(d,area,field);
+    await photoWrite(id,photo);
+    if(!d.areas[area])d.areas[area]={};
+    d.areas[area][field]='idb:'+id;
+    if(!save())throw Error('ไม่สามารถบันทึกข้อมูลจุดตรวจ');
+    notify('แนบรูปแล้ว');render();
+    let el=document.getElementById('area-'+area);if(el)el.scrollIntoView({block:'center',behavior:'instant'});
+  }catch(e){notify('เก็บรูปไม่ได้: '+e.message)}
+}
+function uploadPhoto(ev,i,field){return uploadAreaPhoto(ev,ui.area,field)}
+function setAreaStatus(area,status){
+  if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
+ let d=ensureDraft(),prev=d.areas[area]||{};
+ d.areas[area]=prev.status===status?{...prev}:{status,note:'',before:'',after:'',resolved:false,formOpenedAt:''};
+ save();render();let el=document.getElementById('area-'+area);if(el)el.scrollIntoView({block:'center',behavior:'instant'});
+}
+function markRepairFormOpened(area){
+ if(completedToday(ui.building,ui.floor))return;
+ const d=ensureDraft();
+ if(!d.areas[area]||d.areas[area].status!=='repair')return;
+ const stamp=now();
+ d.areas[area].formOpenedAt=stamp;
+ db.logs.push({at:stamp,description:`เปิด Google Form แจ้งซ่อม · ${b().name} ชั้น ${ui.floor} · ${floorPoints().find(x=>x.id===area)?.name||area}`});
+ save();
+ setTimeout(()=>{if(ui.page==='areas')render()},100);
+}
+function updateAreaIssue(area,field,value){
+  if(completedToday(ui.building,ui.floor))return;
+ let d=ensureDraft();if(!d.areas[area])d.areas[area]={};d.areas[area][field]=value;save();
+ // update progress only when editing the checkbox; preserve textarea focus during typing
+ if(field==='resolved'){const pos=window.scrollY;render();window.scrollTo(0,pos)}
+}
+function resizePhoto(file){return new Promise((resolve,reject)=>{const img=new Image();let uri=URL.createObjectURL(file);img.onload=()=>{let scale=Math.min(1,960/Math.max(img.width,img.height));let c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);let ctx=c.getContext('2d');ctx.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(uri);resolve(c.toDataURL('image/jpeg',.65))};img.onerror=()=>{URL.revokeObjectURL(uri);reject(Error('image'))};img.src=uri})}
+function resizePhotoBlob(file){return new Promise((resolve,reject)=>{
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{
+    const scale=Math.min(1,960/Math.max(img.width,img.height));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(blob=>blob?resolve(blob):reject(Error('บีบอัดรูปไม่ได้')),'image/jpeg',.65);
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('อ่านรูปไม่ได้'))};img.src=url;
+})}
+function flatResults(entry){
+ const definitions=entry.pointDefinitions || floorPoints(entry.building,entry.floor);
+ return definitions.flatMap(t=>{
+  const r=entry.areas?.[t.id];if(!r)return [];
+  if(r.status)return [{...r,area:t.name,zone:t.zone||'',areaId:t.id,criterion:t.checks?.join(' / ')||'',criterionIndex:0}];
+  return [];
+ });
+}
+
+async function finishFloor(){
+  if(!photoStorageReady){notify('ระบบรูปยังไม่พร้อม จึงยังไม่บันทึกผล');return}
+  if(busySaving){notify('กำลังบันทึก กรุณาอย่ากดซ้ำ');return}
+  if(!requireInspector())return;
+  const points=floorPoints(),total=points.length;
+  if(MAPPING_STATE!=='ready'||!total){notify('ยังไม่มีข้อมูล Mapping สำหรับชั้นนี้');return}
+  if(floorCount(ui.building,ui.floor)!==total){notify(`กรุณาตรวจให้ครบ ${total}/${total} จุดก่อน`);return}
+  const k=key(ui.building,ui.floor),draft=db.drafts[k];if(!draft)return;
+  busySaving=true;
+  const record={...structuredClone(draft),id:'LOCAL-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),finishedAt:now(),inspector:draft.inspector||inspectName(),buildingName:b().name,pointDefinitions:structuredClone(points),pendingCloud:true};
+  try{
+    // Verify each local image exists BEFORE marking the inspection complete.
+    const full=await hydrateForUpload(record);
+    const results=flatResults(record),newIssues=[],newActions=[];
+    for(const r of results){
+      if(r.status==='fail')newActions.push({id:'CL-'+record.id+'-'+newActions.length,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:r.note,before:'',after:'',status:'closed',resolved:true,createdAt:record.finishedAt,history:[{at:record.finishedAt,description:'ไม่ผ่านเกณฑ์และแก้ไขแล้ว'}]});
+      if(r.status==='repair')newIssues.push({id:'MTN-'+record.id+'-'+newIssues.length,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:'',before:'',after:'',status:'form_opened',formOpenedAt:r.formOpenedAt||'',createdAt:record.finishedAt,history:[{at:r.formOpenedAt||record.finishedAt,description:'เปิดฟอร์มแจ้งซ่อม'}]});
+    }
+    db.completed.push(record);db.actions.push(...newActions);db.tickets.push(...newIssues);
+    if(!save()){
+      db.completed=db.completed.filter(x=>x!==record);
+      db.actions=db.actions.filter(x=>!newActions.includes(x));db.tickets=db.tickets.filter(x=>!newIssues.includes(x));
+      throw Error('บันทึกสถานะรอส่งในเครื่องไม่สำเร็จ');
+    }
+    delete db.drafts[k];save();
+    // Keep the pending-cloud status visible in the floor view; no intrusive toast.
+    ui.page='floors';render();
+    const payload=structuredClone(full);delete payload.pendingCloud;
+    await cloudPost({operation:'inspection',record:payload});
+    // no-cors does not confirm a server-side write. Stay quiet here;
+    // the pending badge is cleared only after a confirmed Cloud load.
+    // Do not delete local photos until the cloud read explicitly includes this ID.
+  }catch(e){notify('ยังเก็บข้อมูลไว้ในเครื่อง: '+e.message)}
+  finally{busySaving=false}
+}
+
+// Repair dashboard: read-only view of Form responses (B,C,D,E,F,G,H,J,K).
+// Status dropdowns are VIEW FILTERS only; they never write to the source spreadsheet.
+function repairStatus(raw){
+  const s=norm(raw).replace(/[-_]+/g,' ');
+  if(['close','closed','completed','done','ปิดงาน','ปิดแล้ว','เสร็จสิ้น'].includes(s))return 'Close';
+  if(['in progress','inprogress','open','pending','กำลังดำเนินการ','อยู่ระหว่างดำเนินการ'].includes(s))return 'In progress';
+  return 'Other';
+}
+function repairDate(value){
+  if(!value)return 'ไม่ระบุวันที่';
+  const d=new Date(value);
+  if(Number.isFinite(d.getTime()))return d.toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
+  const text=String(value).trim();
+  // Display-only fallback for dates exported as dd/MM/yyyy or dd/MM/yyyy HH:mm
+  const match=text.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if(match){
+    const y=Number(match[3]);
+    const parsed=new Date(Date.UTC(y>2400?y-543:y,Number(match[2])-1,Number(match[1]),12));
+    if(!Number.isNaN(parsed.getTime()))return parsed.toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
+  }
+  return esc(text.split(/\s+/)[0]);
+}
+function repairSortTime(value){
+  const t=new Date(value).getTime();
+  if(Number.isFinite(t))return t;
+  const m=String(value||'').match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if(m)return Date.UTC(Number(m[3])>2400?Number(m[3])-543:Number(m[3]),Number(m[2])-1,Number(m[1]));
+  return -Infinity;
+}
+function repairFilterChange(field,value){
+  repairFilters[field]=value;
+  repairPage=1; // all filtered result sets start at page 1
+  const pos=window.scrollY;
+  $id('content').innerHTML=tickets();
+  window.scrollTo(0,pos);
+}
+function repairGoPage(page){
+  const max=Math.max(1,Math.ceil(repairFilteredCount()/REPAIR_PAGE_SIZE));
+  repairPage=Math.max(1,Math.min(max,Number(page)||1));
+  $id('content').innerHTML=tickets();
+  $id('repair-list-heading')?.scrollIntoView({block:'start',behavior:'smooth'});
+}
+function repairFilteredCount(){
+  return repairRequests.filter(x=>
+    (repairFilters.status==='all'||repairStatus(x.status)===repairFilters.status)&&
+    (repairFilters.type==='all'||String(x.type||'')===repairFilters.type)&&
+    (repairFilters.building==='all'||String(x.building||'')===repairFilters.building)&&
+    (!repairFilters.query||[x.job,x.type,x.building,x.floor,x.note,x.name].join(' ').toLowerCase().includes(repairFilters.query.toLowerCase()))
+  ).length;
+}
+function repairPager(total){
+  const pages=Math.ceil(total/REPAIR_PAGE_SIZE);
+  if(pages<2)return '';
+  const current=repairPage;
+  const nums=[];
+  for(let n=1;n<=pages;n++)if(n===1||n===pages||Math.abs(n-current)<=1)nums.push(n);
+  const pageButton=(n,label,disabled=false,active=false)=>`<button class="repair-page-btn ${active?'active':''}" ${disabled?'disabled':''} onclick="repairGoPage(${n})" aria-label="หน้า ${n}" ${active?'aria-current="page"':''}>${label}</button>`;
+  let last=0,parts=[];
+  for(const n of nums){if(n-last>1)parts.push('<span class="repair-ellipsis">…</span>');parts.push(pageButton(n,n,false,n===current));last=n}
+  return `<nav class="repair-pagination" aria-label="หน้ารายการแจ้งซ่อม">${pageButton(current-1,'‹',current===1)}${parts.join('')}${pageButton(current+1,'›',current===pages)}</nav>
+  <div class="muted small" style="text-align:center;margin-top:7px">หน้า ${current} จาก ${pages} · ${total} รายการ</div>`;
+}
+function repairFieldOptions(items,field,label){
+  const values=[...new Set(items.map(x=>String(x[field]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
+  const selected=repairFilters[field];
+  return `<div class="field"><label>${label}</label><select class="select" onchange="repairFilterChange('${field}',this.value)"><option value="all">ทั้งหมด</option>${values.map(x=>`<option value="${esc(x)}" ${selected===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`;
+}
+function tickets(){
+  const all=repairRequests;
+  const count=(s)=>all.filter(x=>repairStatus(x.status)===s).length;
+  const items=all.filter(x=>
+    (repairFilters.status==='all'||repairStatus(x.status)===repairFilters.status)&&
+    (repairFilters.type==='all'||String(x.type||'')===repairFilters.type)&&
+    (repairFilters.building==='all'||String(x.building||'')===repairFilters.building)&&
+    (!repairFilters.query||[x.job,x.type,x.building,x.floor,x.note,x.name].join(' ').toLowerCase().includes(repairFilters.query.toLowerCase()))
+  ).sort((a,b)=>repairSortTime(b.reportedAt)-repairSortTime(a.reportedAt)||Number(String(b.id||'').replace(/\D/g,''))-Number(String(a.id||'').replace(/\D/g,'')));
+   const totalPages=Math.max(1,Math.ceil(items.length/REPAIR_PAGE_SIZE));
+   repairPage=Math.min(Math.max(1,repairPage),totalPages);
+   const from=(repairPage-1)*REPAIR_PAGE_SIZE;
+   const visible=items.slice(from,from+REPAIR_PAGE_SIZE);
+  return `<div class="row between" style="margin-bottom:5px"><h1>แจ้งซ่อม</h1><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button></div>
+  <p class="muted small" style="margin:5px 0 14px">ข้อมูลรายการแจ้งซ่อมจาก Google Form · แสดงผลแบบอ่านอย่างเดียว</p>
+  ${!repairDataAvailable?`<div class="notice warnnotice" style="margin-bottom:12px">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้ กรุณาตรวจสิทธิ์ Google Sheet และการ Deploy Apps Script')}</div>`:''}
+  <div class="kpis" style="margin-bottom:14px">
+    <div class="kpi"><div class="caption">รายการแจ้งซ่อมทั้งหมด</div><div class="num">${all.length}</div></div>
+    <div class="kpi"><div class="caption">In progress</div><div class="num" style="color:var(--warn)">${count('In progress')}</div></div>
+    <div class="kpi"><div class="caption">Close</div><div class="num" style="color:var(--good)">${count('Close')}</div></div>
+    <div class="kpi"><div class="caption">สถานะอื่น / ไม่ระบุ</div><div class="num">${count('Other')}</div></div>
+  </div>
+  <div class="card">
+    <h3 style="margin-bottom:11px">ค้นหาและกรองรายการ</h3>
+    <div class="grid2">
+      <div class="field"><label>สถานะงาน</label><select class="select" onchange="repairFilterChange('status',this.value)">${[['all','ทุกสถานะ'],['In progress','In progress'],['Close','Close'],['Other','อื่น ๆ / ไม่ระบุ']].map(([v,l])=>`<option value="${v}" ${repairFilters.status===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      ${repairFieldOptions(all,'type','ประเภทงาน')}
+      ${repairFieldOptions(all,'building','อาคาร')}
+      <div class="field"><label>ค้นหา</label><input class="input" value="${esc(repairFilters.query)}" placeholder="งานที่แจ้ง / ชั้น / หมายเหตุ" oninput="repairFilters.query=this.value;" onkeydown="if(event.key==='Enter'){event.preventDefault();repairFilterChange('query',this.value)}"></div>
+    </div><button class="btn secondary sm full" style="margin-top:10px" onclick="repairFilterChange('query',document.querySelector('#content input.input').value)">ค้นหารายการ</button>
+  </div>
+  <div class="row between" id="repair-list-heading" style="margin:15px 0 11px"><h2>รายการแจ้งซ่อม (${items.length})</h2><span class="muted micro">${items.length?`แสดง ${from+1}–${Math.min(items.length,from+REPAIR_PAGE_SIZE)}`:""}</span></div>
+  ${items.length?visible.map(x=>{
+     const st=repairStatus(x.status);
+     return `<div class="card" style="padding:15px">
+       <div class="row between" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="muted micro">${repairDate(x.reportedAt)}</div><h3 style="margin:5px 0;overflow-wrap:anywhere">${esc(x.job||'ไม่ระบุงานที่แจ้ง')}</h3></div><span class="pill ${st==='Close'?'good':st==='In progress'?'warn':''}">${st==='Other'?esc(x.status||'ไม่ระบุสถานะ'):st}</span></div>
+       <div class="rowwrap" style="margin:9px 0"><span class="pill teal">${esc(x.building||'ไม่ระบุอาคาร')}</span><span class="pill">ชั้น ${esc(x.floor||'-')}</span><span class="pill">${esc(x.type||'ไม่ระบุประเภท')}</span></div>
+       <div class="small" style="line-height:1.9"><b>ผู้แจ้ง:</b> ${esc(x.name||'-')} <span class="muted">· โทร ${esc(x.phone||'-')}</span></div>
+       ${x.note?`<div class="small" style="margin-top:5px"><b>หมายเหตุ:</b> ${esc(x.note)}</div>`:''}
+     </div>`;
+  }).join(''):'<div class="card empty">ไม่มีรายการที่ตรงกับตัวกรอง</div>'}
+   ${repairPager(items.length)}
+  `;
+}
+function statusPill(v){const m={open:['รอแก้ไข','bad'],submitted:['แจ้งแล้ว (จำลอง)','warn'],form_opened:['เปิดฟอร์มแล้ว','warn'],acknowledged:['รับเรื่อง','teal'],inprogress:['กำลังดำเนินการ','warn'],verification:['รอตรวจยืนยัน','teal'],closed:['ปิดงานแล้ว','good']};let x=m[v]||[v,''];return `<span class="pill ${x[1]}">${x[0]}</span>`}function selectedItem(){let [kind,id]=(ui.selectedTicket||'|').split('|');return {kind,obj:(kind==='repair'?db.tickets:db.actions).find(x=>x.id===id)}}
+function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?`<img class="photo" ${photoPreview(x.before)} alt="ก่อนแก้ไข">`:'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?`<img class="photo" ${photoPreview(x.after)} alt="หลังแก้ไข">`:'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
+async function updateTicket(){if(!photoStorageReady){notify('ระบบเก็บรูปยังไม่พร้อม');return}let {obj:x}=selectedItem();if(!x)return;const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}if(file){try{const blob=await resizePhotoBlob(file);const id='issue/'+x.id+'/after';await photoWrite(id,blob);x.after='idb:'+id}catch(e){notify('ไม่สามารถอ่านรูปภาพ: '+e.message);return}}if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}x.status=status;x.history.push({at:now(),description:`อัปเดตสถานะเป็น ${status.replace('inprogress','กำลังดำเนินการ').replace('verification','รอตรวจยืนยัน').replace('closed','ปิดงาน')}${note?' · '+note:''}`});if(save()){let {kind}=selectedItem();hydrateForUpload({areas:{issue:x}}).then(rec=>cloudPost({operation:'issue',kind,issue:rec.areas.issue})).catch(console.warn);render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets')}}
+function periodRecords(){let nowms=Date.now();let days=ui.period==='all'?Infinity:Number(ui.period);return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&(nowms-new Date(x.finishedAt).getTime())<=days*86400000)}function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
+function dashboardRepairRows(){
+  if(!repairDataAvailable)return [];
+  const selected=ui.filterBuilding==='all'?'':buildingLabel(ui.filterBuilding);
+  const canonical=v=>norm(v).replace(/^อาคาร\s*/,'').replace(/\s+/g,'');
+  const nowMs=Date.now();
+  const days=ui.period==='all'?Infinity:Number(ui.period);
+  return repairRequests.filter(x=>{
+    if(selected&&canonical(x.building)!==canonical(selected))return false;
+    if(days!==Infinity){
+      const timestamp=repairSortTime(x.reportedAt);
+      if(!Number.isFinite(timestamp)||timestamp===-Infinity||timestamp>nowMs||nowMs-timestamp>days*86400000)return false;
+    }
+    return true;
+  }).sort((a,b)=>repairSortTime(b.reportedAt)-repairSortTime(a.reportedAt)||Number(String(b.id||'').replace(/\D/g,''))-Number(String(a.id||'').replace(/\D/g,'')));
+}
+function dashboard(){
+  const s=summary();
+  const options=`<option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}`;
+  const bars=BUILDINGS.filter(x=>ui.filterBuilding==='all'||x.id===ui.filterBuilding).map(x=>{
+    const rec=s.rec.filter(z=>sameBuilding(z,x.id)),arr=rec.flatMap(flatResults);
+    const total=arr.length;
+    const pass=arr.filter(z=>z.status==='pass').length;
+    const fail=arr.filter(z=>z.status==='fail').length;
+    const repair=arr.filter(z=>z.status==='repair').length;
+    const rate=n=>total?(100*n/total):0;
+    const percent=n=>total?Math.round(rate(n))+'%':'–';
+    return `<div class="building-stacked-item">
+      <div class="building-stacked-head"><b>${esc(x.name)}</b><span class="muted">${total?total+' จุด':'ยังไม่มีผลตรวจ'}</span></div>
+      <div class="building-stacked-track" role="img" aria-label="${esc(x.name)} ผ่านเกณฑ์ ${percent(pass)} ไม่ผ่านเกณฑ์ ${percent(fail)} แจ้งซ่อม ${percent(repair)}">
+        <span class="segment pass" style="width:${rate(pass)}%"></span><span class="segment fail" style="width:${rate(fail)}%"></span><span class="segment repair" style="width:${rate(repair)}%"></span>
+      </div>
+      ${total?`<div class="building-stacked-note"><span class="active">ผ่าน ${percent(pass)}</span><span class="active">ไม่ผ่าน ${percent(fail)}</span><span class="active">แจ้งซ่อม ${percent(repair)}</span></div>`:'<div class="building-stacked-note">ยังไม่มีข้อมูลในช่วงเวลาที่เลือก</div>'}
+    </div>`;
+  }).join('');
+  const inspectionsTotal=s.pass+s.fail+s.repair;
+  const passEnd=inspectionsTotal?s.pass/inspectionsTotal*100:0;
+  const failEnd=inspectionsTotal?(s.pass+s.fail)/inspectionsTotal*100:0;
+  const rate=inspectionsTotal?Math.round(s.pass/inspectionsTotal*100):0;
+  const pct=n=>inspectionsTotal?Math.round(n/inspectionsTotal*100)+'%':'0%';
+  // Repair requests are sourced from the Google Form Raw Data, not from
+  // browser/inspection "form opened" logs, which do not prove submission.
+  const repairs=dashboardRepairRows();
+  const progress=repairs.filter(x=>repairStatus(x.status)==='In progress');
+  const closed=repairs.filter(x=>repairStatus(x.status)==='Close');
+  const others=repairs.length-progress.length-closed.length;
+  const latest=progress.slice(0,5);
+  return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="makeReport()">↓ สรุปรายงาน</button></div></div>
+    <p class="muted small" style="margin:4px 0 15px">ภาพรวมการตรวจความสะอาดและรายการแจ้งซ่อมจากระบบ</p>
+    <div class="grid2" style="margin-bottom:12px"><div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()">${options}</select></div><div class="field"><label>ช่วงเวลา</label><select class="select" onchange="ui.period=this.value;render()">${[['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']].map(([v,l])=>`<option value="${v}" ${ui.period===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    <div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">แจ้งซ่อมจากผลตรวจ</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div>
+    <div class="card" style="margin-top:12px"><h2>สัดส่วนผลการตรวจ</h2>
+      <div class="clean-chart-layout"><div class="donut dashboard-donut ${inspectionsTotal?'':'empty-donut'}" style="--pass-end:${passEnd}%;--fail-end:${failEnd}%" role="img" aria-label="ผ่านเกณฑ์ ${pct(s.pass)} ไม่ผ่านเกณฑ์ ${pct(s.fail)} แจ้งซ่อม ${pct(s.repair)}"><div class="inside"><span style="font-size:27px;font-weight:700">${rate}%</span><span class="muted micro">ผ่านเกณฑ์</span></div></div>
+        <div class="clean-chart-legend"><div class="legend-item"><span class="legend-dot" style="background:#04B88B"></span><span class="legend-label">ผ่านเกณฑ์</span><b>${s.pass} · ${pct(s.pass)}</b></div><div class="legend-item"><span class="legend-dot" style="background:#F04D69"></span><span class="legend-label">ไม่ผ่านเกณฑ์</span><b>${s.fail} · ${pct(s.fail)}</b></div><div class="legend-item"><span class="legend-dot" style="background:#F5A12C"></span><span class="legend-label">แจ้งซ่อม</span><b>${s.repair} · ${pct(s.repair)}</b></div></div>
+      </div><div class="muted micro">คำนวณจากจุดตรวจหลักที่บันทึก ไม่ใช่จำนวนเกณฑ์ข้อย่อย</div>
+    </div>
+    <div class="card"><h2>สัดส่วนผลตรวจแยกอาคาร</h2><div class="building-chart-legend"><span><i class="legend-dot" style="width:10px;height:10px;border-radius:50%;background:#04B88B"></i> ผ่านเกณฑ์</span><span><i class="legend-dot" style="width:10px;height:10px;border-radius:50%;background:#F04D69"></i> ไม่ผ่านเกณฑ์</span><span><i class="legend-dot" style="width:10px;height:10px;border-radius:50%;background:#F5A12C"></i> แจ้งซ่อม</span></div><div class="building-stacked-list">${bars||'<div class="muted small">ยังไม่มีข้อมูลอาคาร</div>'}</div><div class="muted micro">สัดส่วนรวม 100% ของจุดที่ตรวจในแต่ละอาคาร · แถบว่างหมายถึงยังไม่มีผลตรวจ</div></div>
+    <div class="card"><div class="row between"><h2>สรุปรายการแจ้งซ่อม</h2><span class="pill teal">Google Form</span></div>
+      ${!repairDataAvailable?`<div class="notice warnnotice" style="margin-top:12px">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้ กรุณาซิงก์ใหม่')}</div>`:''}
+      <div class="repair-summary-kpis"><div class="metric"><span class="caption">ทั้งหมด</span><b>${repairDataAvailable?repairs.length:'–'}</b></div><div class="metric"><span class="caption">In progress</span><b style="color:var(--warn)">${repairDataAvailable?progress.length:'–'}</b></div><div class="metric"><span class="caption">Close</span><b style="color:var(--good)">${repairDataAvailable?closed.length:'–'}</b></div></div>
+      ${repairDataAvailable&&others?`<div class="muted micro" style="margin-top:9px">สถานะอื่น / ไม่ระบุ ${others} รายการ</div>`:''}
+      <div class="divider"></div><div class="row between"><h3>รายการที่ต้องติดตาม</h3><span class="pill repair-count-pill">${repairDataAvailable?progress.length+' รายการ':'ยังไม่พร้อม'}</span></div>
+      ${!repairDataAvailable?'<div class="muted small" style="padding:13px 0">ยังไม่มีข้อมูลสถานะล่าสุดจาก Google Form</div>':latest.length?latest.map(x=>`<div class="repair-feed-item"><div class="row between" style="align-items:flex-start"><b style="font-size:12px;overflow-wrap:anywhere;flex:1">${esc(x.job||'ไม่ระบุงานที่แจ้ง')}</b><span class="pill warn">In progress</span></div><div class="muted micro" style="margin-top:6px">${repairDate(x.reportedAt)} · ${esc(x.building||'ไม่ระบุอาคาร')} · ชั้น ${esc(x.floor||'-')} · ${esc(x.type||'ไม่ระบุประเภท')}</div></div>`).join(''):'<div class="muted small" style="padding:13px 0">ไม่มีรายการ In progress ในช่วงเวลาที่เลือก</div>'}
+      <button class="btn outline full" style="margin-top:12px" onclick="repairFilters.status='In progress';repairFilters.type='all';repairFilters.building='all';repairFilters.query='';repairPage=1;go('tickets')">ดูรายการแจ้งซ่อมทั้งหมด →</button>
+    </div><button class="btn outline full" onclick="go('history')">ดูประวัติการตรวจทั้งหมด →</button>`;
+}
+function driveLink(url,label){
+  const value=String(url||'');
+  if(!/^https:\/\/drive\.google\.com\//i.test(value))return '';
+  return `<a href="${esc(value)}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-weight:600;text-decoration:none">🖼️ ${esc(label)} ↗</a>`;
+}
+function inspectionPhotoLinks(rec){
+  const details=flatResults(rec).map(r=>{
+    const links=[driveLink(r.status==='pass'?r.before:'','รูปหลักฐาน'),
+      driveLink(r.status==='fail'?r.before:'','รูปก่อนแก้ไข'),
+      driveLink(r.status==='fail'?r.after:'','รูปหลังแก้ไข')].filter(Boolean);
+    if(!links.length&&!r.note)return '';
+    return `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="small bold">${esc(r.zone?('โซน '+r.zone+' · '+r.area):r.area)}</div><div class="rowwrap small" style="margin-top:5px">${links.join(' &nbsp; ')}</div>${r.note?`<div class="muted small">${esc(r.note)}</div>`:''}</div>`;
+  }).filter(Boolean).join('');
+  return details?`<details style="margin-top:11px"><summary style="color:var(--teal);font-weight:600;cursor:pointer">ดูรายละเอียดและรูปหลักฐาน</summary><div style="margin-top:8px">${details}</div></details>`:'';
+}
+function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}${x.pendingCloud?' · รอยืนยัน Google Sheets':''}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
+function makeReport(){let s=summary(),period=ui.period==='all'?'ทั้งหมด':ui.period+' วันล่าสุด',building=ui.filterBuilding==='all'?'ทุกอาคาร':BUILDINGS.find(x=>x.id===ui.filterBuilding)?.name;const rows=s.rec.slice().reverse().map(x=>{let r=flatResults(x);return `<tr><td>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} / ${esc(x.floor)}</td><td>${date(x.finishedAt)}</td><td>${esc(x.inspector)}</td><td>${r.filter(z=>z.status==='pass').length}</td><td>${r.filter(z=>z.status==='fail').length}</td><td>${r.filter(z=>z.status==='repair').length}</td></tr>`}).join('');$id('report').innerHTML=`<div class="rp-title"><h1>CleanSpace – สรุปผลตรวจความสะอาด</h1><div>${esc(building)} · ${esc(period)} · วันที่ออกรายงาน ${date(now())}</div></div><h2 style="margin-top:15px">ภาพรวม</h2><p>รอบตรวจ ${s.rec.length} | ผ่านเกณฑ์ ${s.pass} จุด | ไม่ผ่านเกณฑ์ ${s.fail} จุด | แจ้งซ่อม ${s.repair} จุด | อัตราผ่าน ${s.rate}%</p><h2 style="margin-top:15px">ประวัติรอบตรวจ</h2><table><thead><tr><th>อาคาร / ชั้น</th><th>วันที่</th><th>ผู้ตรวจ</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th>แจ้งซ่อม</th></tr></thead><tbody>${rows||'<tr><td colspan="6">ไม่มีข้อมูล</td></tr>'}</tbody></table><h2>รายการติดตาม</h2><table><thead><tr><th>เลขที่</th><th>จุดตรวจ</th><th>ปัญหา</th><th>สถานะ</th></tr></thead><tbody>${s.tk.map(t=>`<tr><td>${esc(t.id)}</td><td>${esc(t.area)}</td><td>${esc(t.note)}</td><td>${t.status==='closed'?'ปิดแล้ว':'อยู่ระหว่างติดตาม'}</td></tr>`).join('')||'<tr><td colspan="4">ไม่มีรายการ</td></tr>'}</tbody></table><p style="margin-top:30px;font-size:10px">รายงานนี้สร้างจากข้อมูลล่าสุดใน Browser หลังการซิงก์ Google Sheets</p>`;window.print()}
+async function startCleanSpace(){
+  try{await migrateLegacyPhotoStorage();photoStorageReady=true;await cleanupUnusedPhotoBlobs()}
+  catch(err){console.error('Photo migration not finished',err);notify('ย้ายรูปเก่าไม่สำเร็จ กรุณาอย่าล้างข้อมูล: '+err.message)}
+  restoreBuildingZoneCache();render();
+  if(CLOUD_API_URL)setTimeout(loadCloud,0);
+  else {cloudError='ยังไม่ได้ตั้งค่า Apps Script URL';render()}
+}
+startCleanSpace();
+
+</script></body></html>
