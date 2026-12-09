@@ -176,7 +176,13 @@
  .rp1-slide{width:13.333in!important;height:7.5in!important;page-break-after:auto!important;break-after:auto!important;page-break-inside:avoid!important;break-inside:avoid!important}
  .rp1-slide h1{font-size:24px!important}.rp1-slide h2{font-size:13px!important}
 }
+/* PNG capture uses the same one-page 16:9 report as the former print view. */
+@media screen{
+  #report.report-exporting{display:block!important;position:fixed!important;left:-12000px!important;top:0!important;width:1280px!important;height:720px!important;padding:0!important;margin:0!important;z-index:-1!important;overflow:visible!important;pointer-events:none!important;background:#f4faf9!important}
+  #report.report-exporting .rp1-slide{display:flex!important;width:1280px!important;height:720px!important;aspect-ratio:16/9!important;padding:2.2% 2.6%!important;break-after:auto!important;page-break-after:auto!important}
+}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
+<script defer src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
 <script>
 'use strict';
 const STORE='cleanspace_mobile_v6_2026';
@@ -987,7 +993,7 @@ function dashboard(){
   const closed=repairs.filter(x=>repairStatus(x.status)==='Close');
   const others=repairs.length-progress.length-closed.length;
   const latest=progress.slice(0,5);
-  return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="makeReport()">↓ สรุปรายงาน</button></div></div>
+  return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="saveReportPNG()">↓ บันทึกรายงาน</button></div></div>
     <p class="muted small" style="margin:4px 0 15px">ภาพรวมการตรวจความสะอาดและรายการแจ้งซ่อมจากระบบ</p>
     ${dashboardPeriodControls()}
     <div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">แจ้งซ่อมจากผลตรวจ</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div>
@@ -1056,8 +1062,52 @@ function makeReport(){
       <div class="rp1-panel rp1-repairs"><h2>สรุปรายการแจ้งซ่อม <span class="rp1-source">Google Form</span></h2><div class="rp1-repair-kpis"><div>ทั้งหมด<b>${repairDataAvailable?repairs.length:'–'}</b></div><div>In progress<b style="color:${colors.repair}">${repairDataAvailable?progress.length:'–'}</b></div><div>Close<b style="color:${colors.pass}">${repairDataAvailable?closed.length:'–'}</b></div><div>อื่น ๆ<b>${repairDataAvailable?others:'–'}</b></div></div><div class="rp1-follow-head">รายการที่ต้องติดตาม <span>${repairDataAvailable?progress.length+' รายการ':'ข้อมูลไม่พร้อม'}</span></div><div class="rp1-follow-list">${followItems}</div>${progress.length>maxShown?`<div class="rp1-more">แสดง ${maxShown} จาก ${progress.length} รายการ · ดูรายการทั้งหมดใน Dashboard</div>`:''}</div>
     </div><div class="rp1-footer">ข้อมูลจาก CleanSpace / Google Sheets · ${esc(range.label)} <span>1 / 1</span></div>
   </section>`;
-  window.print();
+   // Report is prepared for image export; do not open the print dialog.
 }
+// Download the currently filtered Dashboard report as a single 16:9 PNG.
+// Rendering happens locally in the browser; no report file is uploaded to Drive.
+let savingReportPNG=false;
+async function saveReportPNG(){
+  if(savingReportPNG)return;
+  const period=dashboardDates();
+  if(period.invalid){notify('กรุณาระบุช่วงวันที่ให้ถูกต้องก่อนบันทึกรายงาน');return}
+  if(typeof htmlToImage==='undefined'){
+    notify('โหลดเครื่องมือบันทึก PNG ไม่สำเร็จ กรุณาเชื่อมต่ออินเทอร์เน็ตแล้วเปิดเว็บใหม่');
+    return;
+  }
+  savingReportPNG=true;
+  const button=document.querySelector('button[onclick="saveReportPNG()"]');
+  const original=button?.innerHTML;
+  if(button){button.disabled=true;button.textContent='กำลังบันทึกรูป...'}
+  const node=$id('report');
+  try{
+    // Reuse the existing report: same selected building, date range, charts and repair data.
+    makeReport();
+    node.classList.add('report-exporting');
+    // Wait until browser has laid out off-screen report and loaded Prompt.
+    if(document.fonts?.ready)await document.fonts.ready;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const png=await htmlToImage.toBlob(node.querySelector('.rp1-slide'),{
+      width:1280,height:720,pixelRatio:2,backgroundColor:'#f4faf9',
+      cacheBust:true,skipAutoScale:true
+    });
+    if(!png)throw Error('สร้างภาพ PNG ไม่สำเร็จ');
+    const filenamePart=v=>String(v||'ทั้งหมด').replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').replace(/\s+/g,'_');
+    const building=ui.filterBuilding==='all'?'ทุกอาคาร':buildingLabel(ui.filterBuilding);
+    const dates=period.from&&period.to?`${period.from}_ถึง_${period.to}`:period.from||'ทุกช่วงเวลา';
+    const filename=`สรุปรายงาน_${filenamePart(dates)}_${filenamePart(building)}.png`;
+    const url=URL.createObjectURL(png);
+    const link=document.createElement('a');link.href=url;link.download=filename;
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(err){console.error('CleanSpace PNG export failed',err);notify('บันทึกรายงาน PNG ไม่สำเร็จ: '+(err?.message||err))}
+  finally{
+    node.classList.remove('report-exporting');
+    savingReportPNG=false;
+    if(button){button.disabled=false;button.innerHTML=original}
+  }
+}
+
 async function startCleanSpace(){
   try{await migrateLegacyPhotoStorage();photoStorageReady=true;await cleanupUnusedPhotoBlobs()}
   catch(err){console.error('Photo migration not finished',err);notify('ย้ายรูปเก่าไม่สำเร็จ กรุณาอย่าล้างข้อมูล: '+err.message)}
