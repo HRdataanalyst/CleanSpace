@@ -802,9 +802,13 @@ async function finishFloor(){
 // Repair dashboard: read-only view of Form responses (B,C,D,E,F,G,H,J,K).
 // Status dropdowns are VIEW FILTERS only; they never write to the source spreadsheet.
 function repairStatus(raw){
-  const s=norm(raw).replace(/[-_]+/g,' ');
+  // Normalize spelling, case, whitespace, hyphens and underscores from Google Form/Sheet.
+  const s=norm(raw).replace(/[-_]+/g,' ').replace(/\s+/g,' ').trim();
+  const compact=s.replace(/\s+/g,'');
   if(['close','closed','completed','done','ปิดงาน','ปิดแล้ว','เสร็จสิ้น'].includes(s))return 'Close';
-  if(['in progress','inprogress','open','pending','กำลังดำเนินการ','อยู่ระหว่างดำเนินการ'].includes(s))return 'In progress';
+  // Accept both 'process' and 'progress', with or without a space.
+  if(['inprocess','inprogress'].includes(compact) ||
+     ['open','pending','กำลังดำเนินการ','อยู่ระหว่างดำเนินการ'].includes(s))return 'In progress';
   return 'Other';
 }
 function repairDate(value){
