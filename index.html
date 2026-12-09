@@ -89,6 +89,93 @@
 .building-stacked-note{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;font-size:10px;color:var(--muted);margin-top:5px}
 .building-stacked-note .active{color:#3c636a}
 @media(max-width:390px){.clean-chart-layout{gap:12px}.clean-chart-layout .donut{flex-basis:140px}.clean-chart-legend{gap:11px}.building-chart-legend{gap:9px}}
+
+/* Dashboard reporting: PowerPoint widescreen ratio (16:9), print / PDF */
+.dashboard-period-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.dashboard-period-controls .wide{grid-column:1/-1}
+.dashboard-period-controls input{font-size:12px}
+.report-print{display:none}
+.report-slide{width:100%;aspect-ratio:16/9;background:#f4faf9;color:#163a41;padding:3.1%;position:relative;overflow:hidden;box-sizing:border-box;page-break-after:always;break-after:page}
+.report-slide:last-child{page-break-after:auto;break-after:auto}
+.report-heading{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #11aaa1;padding-bottom:1.2%;margin-bottom:1.4%;gap:15px}
+.report-eyebrow{font-size:11px;letter-spacing:1px;font-weight:600;color:#078f9a}
+.report-heading h1{font-size:27px;line-height:1.35;margin:1px 0 2px}
+.report-period{font-size:12px;color:#6a8790}
+.report-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.3%;margin-bottom:1.5%}
+.report-kpi{background:white;border:1px solid #e1efee;border-radius:13px;padding:11px 14px}
+.report-kpi-label{font-size:12px;color:#6a8790}
+.report-kpi-number{font-size:27px;font-weight:700;line-height:1.3;margin-top:2px}
+.report-body{display:grid;grid-template-columns:40% 1fr;gap:1.6%;min-height:0}
+.report-panel{background:white;border:1px solid #e1efee;border-radius:13px;padding:13px 15px;min-width:0}
+.report-panel h2{font-size:15px;margin:0 0 12px}
+.report-chart-center{display:flex;align-items:center;justify-content:center;gap:18px}
+.report-donut{width:156px;height:156px;border-radius:50%;flex:0 0 156px;display:grid;place-items:center}
+.report-donut-hole{width:108px;height:108px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.report-donut-hole strong{font-size:30px}
+.report-legend{font-size:12px;display:grid;gap:12px}
+.report-legend-line{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.report-legend-line strong{margin-left:2px}
+.report-dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:0 0 11px}
+.report-building-row{margin:0 0 12px}
+.report-building-name{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}
+.report-building-bars{height:13px;border-radius:20px;background:#e9f3f2;display:flex;overflow:hidden}
+.report-building-bars span{display:block;height:100%}
+.report-building-meta{font-size:10px;color:#69828c;margin-top:4px}
+.report-footer{position:absolute;bottom:2.5%;left:3.1%;right:3.1%;font-size:10px;color:#789197;display:flex;justify-content:space-between}
+.report-repair-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.report-repair-kpi{border:1px solid #deedeb;background:#fff;border-radius:13px;padding:13px 15px}
+.report-repair-kpi strong{display:block;font-size:27px;margin-top:4px}
+.report-follow-list{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.report-follow-item{background:#fff;border:1px solid #dcece9;border-radius:12px;padding:13px;min-height:83px}
+.report-follow-item strong{font-size:12px;line-height:1.45;display:block}
+.report-follow-item .small{font-size:10px;margin-top:8px}
+@media print{
+ @page{size:13.333in 7.5in;margin:0}
+ html,body{width:100%;margin:0!important;padding:0!important;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .app,.toast{display:none!important}
+ .report-print{display:block!important;padding:0!important;margin:0!important;color:#163a41!important;font:12px 'Prompt',sans-serif!important}
+ .report-slide{width:13.333in!important;height:7.5in!important;aspect-ratio:auto!important;page-break-inside:avoid;break-inside:avoid}
+ .report-print h1{font-size:27px!important}
+ .report-print h2{font-size:15px!important}
+}
+@media screen{.report-print{display:none!important}}
+
+/* Compact one-page 16:9 report; screen Dashboard remains unchanged. */
+.rp1-slide{page-break-after:auto!important;break-after:auto!important;padding:2.2% 2.6%!important;display:flex;flex-direction:column;gap:1.15%;}
+.rp1-header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #10b7a9;padding-bottom:.7%;gap:16px;flex-shrink:0}
+.rp1-header h1{font-size:24px;line-height:1.3;margin:0}.rp1-header .report-eyebrow{font-size:9px}.rp1-header .report-period{font-size:10px}.rp1-date{white-space:nowrap;color:#789197;font-size:10px}
+.rp1-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1%;flex-shrink:0}
+.rp1-kpi{border-radius:10px;border:1px solid #e0eeee;background:#fff;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.rp1-kpi span{font-size:10px;color:#6a8790}.rp1-kpi strong{font-size:23px;line-height:1.1}
+.rp1-main{display:grid;grid-template-columns:35% 32% 1fr;gap:1.1%;flex:1;min-height:0}
+.rp1-panel{border:1px solid #e0eeee;border-radius:11px;background:#fff;padding:11px 12px;min-width:0;min-height:0;overflow:hidden}
+.rp1-panel h2{font-size:13px!important;margin:0 0 10px!important;line-height:1.5}
+.rp1-donut-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;margin-top:11px}
+.rp1-donut{width:153px;height:153px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
+.rp1-hole{width:108px;height:108px;border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:white}
+.rp1-hole strong{font-size:30px;line-height:1.25}.rp1-hole small{font-size:10px;color:#789197}
+.rp1-legend{display:flex;flex-direction:column;gap:7px;width:100%;max-width:220px}.rp1-legend>div{display:flex;align-items:center;gap:7px;font-size:10px}
+.rp1-legend i{display:block;width:9px;height:9px;border-radius:50%;flex-shrink:0}.rp1-legend b{margin-left:auto;white-space:nowrap}
+.rp1-caption{margin-top:14px;color:#789197;font-size:9px;text-align:center}
+.rp1-buildings{display:flex;flex-direction:column;gap:8px}.rp1-building{flex-shrink:0}
+.rp1-building-head{display:flex;justify-content:space-between;gap:5px;font-size:10px;margin-bottom:4px}.rp1-building-head span{color:#789197;font-size:9px}
+.rp1-stack{height:10px;background:#e7f1f0;border-radius:999px;display:flex;overflow:hidden}.rp1-stack i{height:100%;display:block;flex-shrink:0}
+.rp1-building-note{color:#718b92;font-size:9px;margin-top:3px}
+.rp1-source{font-size:9px;color:#078f9a;font-weight:500;float:right}
+.rp1-repair-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:13px}
+.rp1-repair-kpis>div{background:#f5faf9;border:1px solid #e2eeee;border-radius:8px;padding:6px 8px;color:#718b92;font-size:9px}
+.rp1-repair-kpis b{display:block;font-size:20px;line-height:1.3;color:#163a41}
+.rp1-follow-head{display:flex;justify-content:space-between;gap:5px;border-bottom:1px solid #e2eeee;padding-bottom:7px;font-size:11px;font-weight:600}
+.rp1-follow-head span{color:#087b98;font-size:9px;white-space:nowrap}
+.rp1-follow-list{min-height:0}.rp1-follow{padding:7px 0;border-bottom:1px solid #ecf2f1}.rp1-follow-title{font-size:10px;font-weight:600;line-height:1.45;max-height:2.9em;overflow:hidden;overflow-wrap:anywhere}
+.rp1-follow-meta{font-size:9px;color:#759096;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp1-more,.rp1-empty{font-size:9px;color:#759096;margin-top:7px}
+.rp1-footer{display:flex;justify-content:space-between;color:#789197;font-size:9px;flex-shrink:0;margin-top:auto}
+@media print{
+ @page{size:13.333in 7.5in;margin:0}
+ .rp1-slide{width:13.333in!important;height:7.5in!important;page-break-after:auto!important;break-after:auto!important;page-break-inside:avoid!important;break-inside:avoid!important}
+ .rp1-slide h1{font-size:24px!important}.rp1-slide h2{font-size:13px!important}
+}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script>
 'use strict';
@@ -408,7 +495,7 @@ let inspectorAssignments=[];
 let selectedInspector='';
 let inspectorsLoaded=false;
 function load(){try{const v=JSON.parse(localStorage.getItem(STORE));return v&&Array.isArray(v.completed)?Object.assign(structuredClone(base),v):structuredClone(base)}catch(e){return structuredClone(base)}}
-let db=load();let ui={page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',ticketFilter:'all',historyFilter:'all',selectedTicket:null};
+let db=load();let ui={page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',weekDate:bangkokDateISO(),rangeStart:bangkokDateISO(),rangeEnd:bangkokDateISO(),month:bangkokDateISO().slice(0,7),ticketFilter:'all',historyFilter:'all',selectedTicket:null};
 function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('ไม่สามารถเก็บข้อมูลย่อได้ กรุณาอย่าล้างข้อมูลเว็บไซต์');return false}}
 function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return selectedInspector||'ยังไม่ได้เลือกผู้ตรวจ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
 // วันตรวจใช้เวลาไทย (Asia/Bangkok) ทั้งเว็บและ Apps Script
@@ -798,21 +885,76 @@ function tickets(){
 function statusPill(v){const m={open:['รอแก้ไข','bad'],submitted:['แจ้งแล้ว (จำลอง)','warn'],form_opened:['เปิดฟอร์มแล้ว','warn'],acknowledged:['รับเรื่อง','teal'],inprogress:['กำลังดำเนินการ','warn'],verification:['รอตรวจยืนยัน','teal'],closed:['ปิดงานแล้ว','good']};let x=m[v]||[v,''];return `<span class="pill ${x[1]}">${x[0]}</span>`}function selectedItem(){let [kind,id]=(ui.selectedTicket||'|').split('|');return {kind,obj:(kind==='repair'?db.tickets:db.actions).find(x=>x.id===id)}}
 function ticketDetail(){let {kind,obj:x}=selectedItem();if(!x)return `<button class="back" onclick="go('tickets')">‹ กลับ</button><div class="card">ไม่พบรายการ</div>`;return `<button class="back" onclick="go('tickets')">‹ กลับรายการติดตาม</button><div class="row between" style="margin-bottom:13px"><h1>${esc(x.id)}</h1>${statusPill(x.status)}</div><div class="card"><div class="muted small">${kind==='repair'?'แจ้งซ่อม MTN (จำลอง)':'แก้ไขความสะอาด'}</div><h2 style="margin:7px 0">${esc(x.area)} · ชั้น ${esc(x.floor)}</h2><div class="muted small">${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}</div><div class="divider"></div><b>ปัญหา</b><p style="margin:5px 0">${esc(x.note)}</p><div class="muted small">เกณฑ์: ${esc(x.criterion)}</div><div class="muted small">แจ้งโดย ${esc(x.inspector)} · ${date(x.createdAt)} ${time(x.createdAt)}</div><div class="grid2" style="margin-top:14px"><div><div class="small bold">รูปก่อนแก้ไข</div>${x.before?`<img class="photo" ${photoPreview(x.before)} alt="ก่อนแก้ไข">`:'<div class="muted small">ไม่มีรูป</div>'}</div><div><div class="small bold">รูปหลังแก้ไข</div>${x.after?`<img class="photo" ${photoPreview(x.after)} alt="หลังแก้ไข">`:'<div class="muted small">ยังไม่มีรูป</div>'}</div></div></div>${x.status!=='closed'?`<div class="card"><b>อัปเดตผลการดำเนินงาน (จำลอง)</b><p class="muted micro" style="margin:5px 0 12px">ใช้ทดสอบ History ภายใน Browser ไม่ได้ส่งให้ทีม MTN จริง</p>${kind==='repair'?`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['submitted','แจ้งแล้ว'],['acknowledged','MTN รับเรื่อง'],['inprogress','กำลังดำเนินการ'],['verification','ซ่อมเสร็จ รอตรวจยืนยัน'],['closed','ปิดงานหลังตรวจยืนยัน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`:`<div class="field"><label>สถานะ</label><select class="select" id="statusUpdate">${[['open','รอแก้ไข'],['inprogress','กำลังทำความสะอาด'],['verification','แก้ไขแล้ว รอตรวจยืนยัน'],['closed','ตรวจยืนยันและปิดงาน']].map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></div>`}<div class="field" style="margin-top:11px"><label>หมายเหตุเพิ่มเติม</label><textarea class="textarea" id="statusNote" placeholder="รายละเอียดการดำเนินงาน"></textarea></div><div style="margin:12px 0"><div class="small bold">แนบรูปหลังแก้ไข</div><input type="file" id="afterFile" accept="image/*" style="font-size:11px;width:100%;margin-top:7px"></div><button class="btn full" onclick="updateTicket()">บันทึกการติดตาม</button></div>`:''}<div class="card"><h2 style="margin-bottom:12px">Activity History</h2>${x.history.slice().reverse().map(h=>`<div class="timeline"><b>${date(h.at)} ${time(h.at)}</b><div class="muted">${esc(h.description)}</div></div>`).join('')}</div>`}
 async function updateTicket(){if(!photoStorageReady){notify('ระบบเก็บรูปยังไม่พร้อม');return}let {obj:x}=selectedItem();if(!x)return;const status=$id('statusUpdate').value,note=$id('statusNote').value.trim(),file=$id('afterFile').files?.[0];if(status==='closed'&&!x.after&&!file){notify('กรุณาแนบรูปหลังแก้ไขก่อนปิดงาน');return}if(file){try{const blob=await resizePhotoBlob(file);const id='issue/'+x.id+'/after';await photoWrite(id,blob);x.after='idb:'+id}catch(e){notify('ไม่สามารถอ่านรูปภาพ: '+e.message);return}}if(x.status===status&&!note&&!file){notify('ยังไม่มีข้อมูลเปลี่ยนแปลง');return}x.status=status;x.history.push({at:now(),description:`อัปเดตสถานะเป็น ${status.replace('inprogress','กำลังดำเนินการ').replace('verification','รอตรวจยืนยัน').replace('closed','ปิดงาน')}${note?' · '+note:''}`});if(save()){let {kind}=selectedItem();hydrateForUpload({areas:{issue:x}}).then(rec=>cloudPost({operation:'issue',kind,issue:rec.areas.issue})).catch(console.warn);render();notify('บันทึกในเครื่องแล้ว · กำลังส่ง Google Sheets')}}
-function periodRecords(){let nowms=Date.now();let days=ui.period==='all'?Infinity:Number(ui.period);return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&(nowms-new Date(x.finishedAt).getTime())<=days*86400000)}function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
+function bangkokDateISO(value=new Date()){
+  const d=value instanceof Date?value:new Date(value);
+  if(!Number.isFinite(d.getTime()))return '';
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+  const get=t=>parts.find(x=>x.type===t)?.value||'';
+  return get('year')+'-'+get('month')+'-'+get('day');
+}
+function dateFromInput(v){return /^\d{4}-\d{2}-\d{2}$/.test(v||'')?v:''}
+function shiftISODate(iso,offset){
+  const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);
+}
+function dashboardDates(){
+  const today=bangkokDateISO();
+  if(ui.period==='all')return {from:'',to:'',label:'ทุกช่วงเวลา'};
+  if(ui.period==='week'){
+    const anchor=dateFromInput(ui.weekDate)||today;
+    const day=new Date(anchor+'T12:00:00Z').getUTCDay();
+    const monday=shiftISODate(anchor,-((day+6)%7));
+    const friday=shiftISODate(monday,4);
+    return {from:monday,to:friday,label:'รายสัปดาห์ (จันทร์–ศุกร์) · '+monday+' ถึง '+friday};
+  }
+  if(ui.period==='range'){
+    const from=dateFromInput(ui.rangeStart),to=dateFromInput(ui.rangeEnd);
+    return {from,to,label:'ช่วงวันที่ '+(from||'–')+' ถึง '+(to||'–'),invalid:!from||!to||from>to};
+  }
+  if(ui.period==='month'){
+    const m=/^\d{4}-\d{2}$/.test(ui.month||'')?ui.month:today.slice(0,7);
+    const last=new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5,7)),0)).getUTCDate();
+    return {from:m+'-01',to:m+'-'+String(last).padStart(2,'0'),label:'รายเดือน · '+m};
+  }
+  const days=Number(ui.period)||30;
+  return {from:shiftISODate(today,-days+1),to:today,label:days+' วันล่าสุด'};
+}
+function dateWithinDashboard(iso){
+  const r=dashboardDates();
+  return !r.invalid && Boolean(iso) && (!r.from||iso>=r.from) && (!r.to||iso<=r.to);
+}
+function repairDayISO(value){
+  const text=String(value||'').trim();
+  const m=text.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if(m){const year=Number(m[3]);return String(year>2400?year-543:year).padStart(4,'0')+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}
+  return bangkokDateISO(value);
+}
+function dashboardPeriodChange(field,value){
+  if(field==='period')ui.period=value;
+  else if(['weekDate','rangeStart','rangeEnd','month'].includes(field))ui[field]=value;
+  render();
+}
+function dashboardPeriodControls(){
+  const mode=[['week','รายสัปดาห์ (จันทร์–ศุกร์)'],['range','กำหนดช่วงวันที่'],['month','รายเดือน'],['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']];
+  const selector=`<div class="field"><label>ประเภทรายงาน / ช่วงเวลา</label><select class="select" onchange="dashboardPeriodChange('period',this.value)">${mode.map(([v,l])=>`<option value="${v}" ${ui.period===v?'selected':''}>${l}</option>`).join('')}</select></div>`;
+  let detail='';
+  if(ui.period==='week')detail=`<div class="field"><label>เลือกวันที่ในสัปดาห์</label><input class="input" type="date" value="${esc(ui.weekDate)}" onchange="dashboardPeriodChange('weekDate',this.value)"></div>`;
+  if(ui.period==='month')detail=`<div class="field"><label>เลือกเดือน</label><input class="input" type="month" value="${esc(ui.month)}" onchange="dashboardPeriodChange('month',this.value)"></div>`;
+  if(ui.period==='range')detail=`<div class="field"><label>วันที่เริ่มต้น</label><input class="input" type="date" value="${esc(ui.rangeStart)}" onchange="dashboardPeriodChange('rangeStart',this.value)"></div><div class="field"><label>วันที่สิ้นสุด</label><input class="input" type="date" value="${esc(ui.rangeEnd)}" onchange="dashboardPeriodChange('rangeEnd',this.value)"></div>`;
+  const r=dashboardDates();
+  return `<div class="dashboard-period-controls">${selector}${detail}<div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()"><option value="all">ทุกอาคาร — ภาพรวม</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div><div class="wide muted small">${r.invalid?'<span style="color:var(--bad)">กรุณาเลือกวันที่เริ่มต้นไม่เกินวันที่สิ้นสุด</span>':esc(r.label)}</div></div>`;
+}
+function periodRecords(){
+  return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&dateWithinDashboard(bangkokDateISO(x.finishedAt)));
+}
+function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}
+function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
 function dashboardRepairRows(){
   if(!repairDataAvailable)return [];
   const selected=ui.filterBuilding==='all'?'':buildingLabel(ui.filterBuilding);
   const canonical=v=>norm(v).replace(/^อาคาร\s*/,'').replace(/\s+/g,'');
-  const nowMs=Date.now();
-  const days=ui.period==='all'?Infinity:Number(ui.period);
-  return repairRequests.filter(x=>{
-    if(selected&&canonical(x.building)!==canonical(selected))return false;
-    if(days!==Infinity){
-      const timestamp=repairSortTime(x.reportedAt);
-      if(!Number.isFinite(timestamp)||timestamp===-Infinity||timestamp>nowMs||nowMs-timestamp>days*86400000)return false;
-    }
-    return true;
-  }).sort((a,b)=>repairSortTime(b.reportedAt)-repairSortTime(a.reportedAt)||Number(String(b.id||'').replace(/\D/g,''))-Number(String(a.id||'').replace(/\D/g,'')));
+  return repairRequests.filter(x=>
+    (!selected||canonical(x.building)===canonical(selected))&&dateWithinDashboard(repairDayISO(x.reportedAt))
+  ).sort((a,b)=>repairSortTime(b.reportedAt)-repairSortTime(a.reportedAt)||Number(String(b.id||'').replace(/\D/g,''))-Number(String(a.id||'').replace(/\D/g,'')));
 }
 function dashboard(){
   const s=summary();
@@ -847,7 +989,7 @@ function dashboard(){
   const latest=progress.slice(0,5);
   return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="makeReport()">↓ สรุปรายงาน</button></div></div>
     <p class="muted small" style="margin:4px 0 15px">ภาพรวมการตรวจความสะอาดและรายการแจ้งซ่อมจากระบบ</p>
-    <div class="grid2" style="margin-bottom:12px"><div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()">${options}</select></div><div class="field"><label>ช่วงเวลา</label><select class="select" onchange="ui.period=this.value;render()">${[['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']].map(([v,l])=>`<option value="${v}" ${ui.period===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    ${dashboardPeriodControls()}
     <div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">แจ้งซ่อมจากผลตรวจ</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div>
     <div class="card" style="margin-top:12px"><h2>สัดส่วนผลการตรวจ</h2>
       <div class="clean-chart-layout"><div class="donut dashboard-donut ${inspectionsTotal?'':'empty-donut'}" style="--pass-end:${passEnd}%;--fail-end:${failEnd}%" role="img" aria-label="ผ่านเกณฑ์ ${pct(s.pass)} ไม่ผ่านเกณฑ์ ${pct(s.fail)} แจ้งซ่อม ${pct(s.repair)}"><div class="inside"><span style="font-size:27px;font-weight:700">${rate}%</span><span class="muted micro">ผ่านเกณฑ์</span></div></div>
@@ -880,7 +1022,42 @@ function inspectionPhotoLinks(rec){
   return details?`<details style="margin-top:11px"><summary style="color:var(--teal);font-weight:600;cursor:pointer">ดูรายละเอียดและรูปหลักฐาน</summary><div style="margin-top:8px">${details}</div></details>`:'';
 }
 function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}${x.pendingCloud?' · รอยืนยัน Google Sheets':''}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
-function makeReport(){let s=summary(),period=ui.period==='all'?'ทั้งหมด':ui.period+' วันล่าสุด',building=ui.filterBuilding==='all'?'ทุกอาคาร':BUILDINGS.find(x=>x.id===ui.filterBuilding)?.name;const rows=s.rec.slice().reverse().map(x=>{let r=flatResults(x);return `<tr><td>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} / ${esc(x.floor)}</td><td>${date(x.finishedAt)}</td><td>${esc(x.inspector)}</td><td>${r.filter(z=>z.status==='pass').length}</td><td>${r.filter(z=>z.status==='fail').length}</td><td>${r.filter(z=>z.status==='repair').length}</td></tr>`}).join('');$id('report').innerHTML=`<div class="rp-title"><h1>CleanSpace – สรุปผลตรวจความสะอาด</h1><div>${esc(building)} · ${esc(period)} · วันที่ออกรายงาน ${date(now())}</div></div><h2 style="margin-top:15px">ภาพรวม</h2><p>รอบตรวจ ${s.rec.length} | ผ่านเกณฑ์ ${s.pass} จุด | ไม่ผ่านเกณฑ์ ${s.fail} จุด | แจ้งซ่อม ${s.repair} จุด | อัตราผ่าน ${s.rate}%</p><h2 style="margin-top:15px">ประวัติรอบตรวจ</h2><table><thead><tr><th>อาคาร / ชั้น</th><th>วันที่</th><th>ผู้ตรวจ</th><th>ผ่าน</th><th>ไม่ผ่าน</th><th>แจ้งซ่อม</th></tr></thead><tbody>${rows||'<tr><td colspan="6">ไม่มีข้อมูล</td></tr>'}</tbody></table><h2>รายการติดตาม</h2><table><thead><tr><th>เลขที่</th><th>จุดตรวจ</th><th>ปัญหา</th><th>สถานะ</th></tr></thead><tbody>${s.tk.map(t=>`<tr><td>${esc(t.id)}</td><td>${esc(t.area)}</td><td>${esc(t.note)}</td><td>${t.status==='closed'?'ปิดแล้ว':'อยู่ระหว่างติดตาม'}</td></tr>`).join('')||'<tr><td colspan="4">ไม่มีรายการ</td></tr>'}</tbody></table><p style="margin-top:30px;font-size:10px">รายงานนี้สร้างจากข้อมูลล่าสุดใน Browser หลังการซิงก์ Google Sheets</p>`;window.print()}
+function makeReport(){
+  // One widescreen (16:9) print page. Source data matches the Dashboard filters.
+  const s=summary(),records=s.rec,repairs=dashboardRepairRows();
+  const building=ui.filterBuilding==='all'?'ทุกอาคาร — ภาพรวม':buildingLabel(ui.filterBuilding);
+  const range=dashboardDates(),total=s.pass+s.fail+s.repair;
+  const pct=n=>total?Math.round(100*n/total):0;
+  const passEnd=total?100*s.pass/total:0,failEnd=total?100*(s.pass+s.fail)/total:0;
+  const colors={pass:'#04B88B',fail:'#F04D69',repair:'#F5A12C'};
+  const kpi=(name,n,color='#163a41')=>`<div class="rp1-kpi"><span>${name}</span><strong style="color:${color}">${n}</strong></div>`;
+  const legend=[['ผ่านเกณฑ์',s.pass,colors.pass],['ไม่ผ่านเกณฑ์',s.fail,colors.fail],['แจ้งซ่อม',s.repair,colors.repair]];
+  const donut=`<div class="rp1-donut-wrap"><div class="rp1-donut" style="background:${total?`conic-gradient(${colors.pass} 0 ${passEnd}%,${colors.fail} ${passEnd}% ${failEnd}%,${colors.repair} ${failEnd}% 100%)`:'#e7f2f2'}"><div class="rp1-hole"><strong>${pct(s.pass)}%</strong><small>ผ่านเกณฑ์</small></div></div><div class="rp1-legend">${legend.map(([label,n,color])=>`<div><i style="background:${color}"></i><span>${label}</span><b>${n} · ${pct(n)}%</b></div>`).join('')}</div></div>`;
+  const buildings=BUILDINGS.filter(b=>ui.filterBuilding==='all'||b.id===ui.filterBuilding);
+  const bars=buildings.map(b=>{
+    const arr=records.filter(r=>sameBuilding(r,b.id)).flatMap(flatResults),n=arr.length;
+    const pass=arr.filter(x=>x.status==='pass').length,fail=arr.filter(x=>x.status==='fail').length,repair=arr.filter(x=>x.status==='repair').length;
+    const percent=x=>n?100*x/n:0;
+    return `<div class="rp1-building"><div class="rp1-building-head"><b>${esc(b.name)}</b><span>${n?n+' จุด':'ไม่มีผลตรวจ'}</span></div><div class="rp1-stack"><i style="width:${percent(pass)}%;background:${colors.pass}"></i><i style="width:${percent(fail)}%;background:${colors.fail}"></i><i style="width:${percent(repair)}%;background:${colors.repair}"></i></div><div class="rp1-building-note">${n?`ผ่าน ${Math.round(percent(pass))}% · ไม่ผ่าน ${Math.round(percent(fail))}% · แจ้งซ่อม ${Math.round(percent(repair))}%`:'ยังไม่มีข้อมูลในช่วงเวลาที่เลือก'}</div></div>`;
+  }).join('');
+  const progress=repairs.filter(x=>repairStatus(x.status)==='In progress'),closed=repairs.filter(x=>repairStatus(x.status)==='Close');
+  const others=repairs.length-progress.length-closed.length;
+  // Compact list on the same page. Full list remains accessible in Dashboard.
+  const maxShown=4;
+  const followItems=!repairDataAvailable?`<div class="rp1-empty">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้')}</div>`:
+    progress.length?progress.slice(0,maxShown).map(x=>`<div class="rp1-follow"><div class="rp1-follow-title">${esc(x.job||'ไม่ระบุงาน')}</div><div class="rp1-follow-meta">${repairDate(x.reportedAt)} · ${esc(x.building||'–')} · ชั้น ${esc(x.floor||'–')} · ${esc(x.type||'–')}</div></div>`).join(''):
+    '<div class="rp1-empty">ไม่มีรายการ In progress ในช่วงเวลานี้</div>';
+  $id('report').innerHTML=`<section class="report-slide rp1-slide">
+    <div class="rp1-header"><div><div class="report-eyebrow">CLEANSPACE · CLEANING MONITORING SYSTEM</div><h1>สรุปผลตรวจความสะอาดและแจ้งซ่อม</h1><div class="report-period">${esc(building)} · ${esc(range.label)}</div></div><div class="rp1-date">จัดทำ ${date(now())}</div></div>
+    <div class="rp1-kpis">${kpi('รอบตรวจทั้งหมด',records.length)}${kpi('ผ่านเกณฑ์',s.pass,colors.pass)}${kpi('ไม่ผ่านเกณฑ์',s.fail,colors.fail)}${kpi('แจ้งซ่อมจากผลตรวจ',s.repair,colors.repair)}</div>
+    <div class="rp1-main">
+      <div class="rp1-panel"><h2>สัดส่วนผลการตรวจ</h2>${donut}<div class="rp1-caption">คำนวณจากจำนวนจุดตรวจหลักที่บันทึก</div></div>
+      <div class="rp1-panel"><h2>สัดส่วนผลตรวจแยกอาคาร</h2><div class="rp1-buildings">${bars||'<div class="rp1-empty">ยังไม่มีข้อมูลอาคาร</div>'}</div></div>
+      <div class="rp1-panel rp1-repairs"><h2>สรุปรายการแจ้งซ่อม <span class="rp1-source">Google Form</span></h2><div class="rp1-repair-kpis"><div>ทั้งหมด<b>${repairDataAvailable?repairs.length:'–'}</b></div><div>In progress<b style="color:${colors.repair}">${repairDataAvailable?progress.length:'–'}</b></div><div>Close<b style="color:${colors.pass}">${repairDataAvailable?closed.length:'–'}</b></div><div>อื่น ๆ<b>${repairDataAvailable?others:'–'}</b></div></div><div class="rp1-follow-head">รายการที่ต้องติดตาม <span>${repairDataAvailable?progress.length+' รายการ':'ข้อมูลไม่พร้อม'}</span></div><div class="rp1-follow-list">${followItems}</div>${progress.length>maxShown?`<div class="rp1-more">แสดง ${maxShown} จาก ${progress.length} รายการ · ดูรายการทั้งหมดใน Dashboard</div>`:''}</div>
+    </div><div class="rp1-footer">ข้อมูลจาก CleanSpace / Google Sheets · ${esc(range.label)} <span>1 / 1</span></div>
+  </section>`;
+  window.print();
+}
 async function startCleanSpace(){
   try{await migrateLegacyPhotoStorage();photoStorageReady=true;await cleanupUnusedPhotoBlobs()}
   catch(err){console.error('Photo migration not finished',err);notify('ย้ายรูปเก่าไม่สำเร็จ กรุณาอย่าล้างข้อมูล: '+err.message)}
