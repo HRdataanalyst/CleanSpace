@@ -635,18 +635,27 @@ function home(){
       <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
       <div class="kpi"><span class="symbol">⚠️</span><div class="num" style="color:var(--bad)">${failed}</div><div class="caption">ข้อไม่ผ่านเกณฑ์วันนี้</div></div>
       <div class="kpi"><span class="symbol">🔧</span><div class="num" style="color:var(--warn)">${repairDataAvailable?open:'–'}</div><div class="caption">แจ้งซ่อมที่ยังไม่ปิด</div></div>
-      <div class="kpi"><span class="symbol">🏢</span><div class="num">${myBuildings.length}</div><div class="caption">อาคารที่รับผิดชอบ</div></div>
+      <div class="kpi"><span class="symbol">🏢</span><div class="num">${myBuildings.length}</div><div class="caption">อาคาร/พื้นที่ที่รับผิดชอบ</div></div>
     </div>
-    <div class="sectiontop"><h2>อาคารที่ต้องตรวจ</h2><span class="pill teal">${myBuildings.length} อาคาร</span></div>
+    <div class="sectiontop"><h2>อาคารและพื้นที่ที่ต้องตรวจ</h2><span class="pill teal">${myBuildings.length} พื้นที่</span></div>
     <div class="home-sync"><span class="home-sync-dot ${statusClass}"></span><span>${esc(homeSyncLabel())}</span>${cloudError?'<button class="linkbtn" onclick="loadCloud()">ลองใหม่</button>':''}</div>
     ${myPending.length?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${myPending.length} เคสรอยืนยันการบันทึกใน Google Sheets <button class="btn secondary sm" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
     ${buildingList}` : ''}`;
+}
+const AREA_FLOOR='พื้นที่ทั่วไป';
+function isFloorless(x=b()){return x.floors.length===1&&x.floors[0]===AREA_FLOOR}
+function inspectionBack(){go(isFloorless()?'buildings':'floors')}
+function openBuilding(id){
+  if(!requireAssignedBuilding(id))return;
+  ui.building=id;
+  if(isFloorless())gotoFloor(id,0);else go('floors');
 }
 function buildingCard(x){
   const total=x.floors.length;
   const done=x.floors.filter(f=>Boolean(completedToday(x.id,f))).length;
   const pct=total?Math.round(done/total*100):0;
-  return `<button class="listitem" onclick="if(requireAssignedBuilding('${x.id}')){ui.building='${x.id}';go('floors')}"><span class="circle">🏢</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill teal">${total} ชั้น</span></span><span class="muted small">ตรวจครบวันนี้ ${done}/${total} ชั้น</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
+  const direct=isFloorless(x);
+  return `<button class="listitem" onclick="openBuilding('${x.id}')"><span class="circle">${direct?(x.pointsByFloor[AREA_FLOOR]?.[0]?.icon||'📍'):'🏢'}</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill ${direct&&done?'good':'teal'}">${direct?(done?'ตรวจครบ':'เข้าตรวจ'):`${total} ชั้น`}</span></span><span class="muted small">${direct?(done?'ตรวจครบวันนี้':'ยังไม่ได้ตรวจวันนี้'):`ตรวจครบวันนี้ ${done}/${total} ชั้น`}</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
 }
 function buildings(){if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';if(MAPPING_STATE!=='ready')return mappingNotice();return `<h1>เลือกอาคาร</h1><p class="muted small" style="margin:5px 0 17px">ตรวจแยกอาคารและชั้น โดยมีมาตรฐานเดียวกันทุกประเภทพื้นที่</p>${assignedBuildings().map(buildingCard).join('')}`}
 function floors(){
@@ -663,7 +672,7 @@ function floors(){
 }
 function completedFloorView(rec){
   const data=flatResults(rec);
-  return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button><div class="card" style="margin-top:8px"><span class="pill good">✓ ตรวจครบวันนี้</span><h1 style="margin:10px 0">${esc(b().name)} · ชั้น ${esc(ui.floor)}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}${rec.pendingCloud?' · รอยืนยัน Google Sheets':''}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">ชั้นนี้บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="go('floors')">กลับหน้าเลือกชั้น</button>`;
+  return `<button class="back" onclick="inspectionBack()">‹ ${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button><div class="card" style="margin-top:8px"><span class="pill good">✓ ตรวจครบวันนี้</span><h1 style="margin:10px 0">${esc(b().name)}${isFloorless()?'':` · ชั้น ${esc(ui.floor)}`}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}${rec.pendingCloud?' · รอยืนยัน Google Sheets':''}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">${isFloorless()?'พื้นที่นี้':'ชั้นนี้'}บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="inspectionBack()">${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button>`;
 }
 
 function areaCard(t){
@@ -690,13 +699,13 @@ function areas(){
   if(MAPPING_STATE!=='ready')return mappingNotice();
  const todayRecord=completedToday(ui.building,ui.floor);if(todayRecord)return completedFloorView(todayRecord);
  const points=floorPoints(),total=points.length,count=floorCount(ui.building,ui.floor),pct=total?Math.round(count/total*100):0;
- return `<button class="back" onclick="go('floors')">‹ กลับหน้าเลือกชั้น</button>
- <div class="row between"><div><div class="muted small">${esc(b().name)}</div><h1>ชั้น ${esc(ui.floor)}</h1></div><span class="pill ${count===total?'good':'teal'}">${count}/${total} จุด</span></div>
+ return `<button class="back" onclick="inspectionBack()">‹ ${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button>
+ <div class="row between"><div><div class="muted small">${isFloorless()?'ตรวจพื้นที่':esc(b().name)}</div><h1>${isFloorless()?esc(b().name):`ชั้น ${esc(ui.floor)}`}</h1></div><span class="pill ${count===total?'good':'teal'}">${count}/${total} จุด</span></div>
  <div class="card" style="margin-top:14px"><div class="row between"><b>ความคืบหน้าการตรวจ</b><b style="color:var(--teal)">${pct}%</b></div><div class="progress" style="margin:12px 0"><div style="width:${pct}%"></div></div><div class="muted small">${count===total?'ตรวจครบทุกจุดแล้ว พร้อมบันทึกผล':'ตรวจวันละ 1 รอบ · แสดงเฉพาะจุดตรวจตาม Building Zone'}</div></div>
  <h2 style="margin:17px 0 12px">จุดตรวจความสะอาด (${total})</h2>
  ${points.map(t=>areaCard(t)).join('')}
  <button class="btn full" ${total>0&&count===total?'':'disabled'} onclick="finishFloor()">✓ บันทึกผลการตรวจ</button>
- <p class="muted micro" style="text-align:center;margin-top:9px">${count===total?'กดบันทึกแล้วกลับหน้าเลือกชั้น':'กรุณากรอกผลตรวจและแนบรูปให้ครบ '+total+' จุดก่อนบันทึก'}</p>`;
+ <p class="muted micro" style="text-align:center;margin-top:9px">${count===total?(isFloorless()?'กดบันทึกเพื่อสรุปผลตรวจพื้นที่':'กดบันทึกแล้วกลับหน้าเลือกชั้น'):'กรุณากรอกผลตรวจและแนบรูปให้ครบ '+total+' จุดก่อนบันทึก'}</p>`;
 }
 
 function choice(i,status,icon,label,cls,r){return `<button class="choice ${r?.status===status?'selected '+cls:''}" onclick="setCheck(${i},'${status}')">${icon} ${label}</button>`}
@@ -767,6 +776,7 @@ async function finishFloor(){
   if(!photoStorageReady){notify('ระบบรูปยังไม่พร้อม จึงยังไม่บันทึกผล');return}
   if(busySaving){notify('กำลังบันทึก กรุณาอย่ากดซ้ำ');return}
   if(!requireAssignedBuilding(ui.building))return;
+  if(completedToday(ui.building,ui.floor)){notify('พื้นที่นี้ตรวจครบแล้วสำหรับวันนี้');return}
   const points=floorPoints(),total=points.length;
   if(MAPPING_STATE!=='ready'||!total){notify('ยังไม่มีข้อมูล Mapping สำหรับชั้นนี้');return}
   if(floorCount(ui.building,ui.floor)!==total){notify(`กรุณาตรวจให้ครบ ${total}/${total} จุดก่อน`);return}
@@ -789,7 +799,7 @@ async function finishFloor(){
     }
     delete db.drafts[k];save();
     // Keep the pending-cloud status visible in the floor view; no intrusive toast.
-    ui.page='floors';render();
+    ui.page=isFloorless()?'areas':'floors';render();
     const payload=structuredClone(full);delete payload.pendingCloud;
     await cloudPost({operation:'inspection',record:payload});
     // no-cors does not confirm a server-side write. Stay quiet here;
@@ -1103,7 +1113,7 @@ function inspectionPhotoLinks(rec){
   }).filter(Boolean).join('');
   return details?`<details style="margin-top:11px"><summary style="color:var(--teal);font-weight:600;cursor:pointer">ดูรายละเอียดและรูปหลักฐาน</summary><div style="margin-top:8px">${details}</div></details>`:'';
 }
-function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))} · ชั้น ${esc(x.floor)}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}${x.pendingCloud?' · รอยืนยัน Google Sheets':''}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
+function history(){let arr=db.completed.filter(x=>ui.historyFilter==='all'||sameBuilding(x,ui.historyFilter)).slice().reverse();return `<h1>ประวัติการตรวจ</h1><p class="muted small" style="margin:5px 0 12px">แต่ละรอบถูกบันทึกแยก ไม่เขียนทับประวัติเดิม</p><select class="select" style="margin-bottom:15px" onchange="ui.historyFilter=this.value;render()"><option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.historyFilter===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${arr.length?arr.map(x=>{let rr=flatResults(x),bad=rr.filter(r=>r.status!=='pass').length;return `<div class="card"><div class="row between"><b>${esc((x.buildingName||(x.buildingName||BUILDINGS.find(b=>b.id===x.building)?.name||x.building)||x.building))}${x.floor===AREA_FLOOR?'':` · ชั้น ${esc(x.floor)}`}</b><span class="pill ${bad?'warn':'good'}">${bad?bad+' ปัญหา':'ผ่านทั้งหมด'}</span></div><div class="muted small" style="margin-top:6px">${esc(x.inspector)} · ${date(x.finishedAt)} ${time(x.finishedAt)}${x.pendingCloud?' · รอยืนยัน Google Sheets':''}</div><div class="small" style="margin-top:9px">ตรวจครบ ${rr.length} จุด · ผ่าน ${rr.length-bad} · พบปัญหา ${bad}</div>${inspectionPhotoLinks(x)}</div>`}).join(''):'<div class="card empty">ยังไม่มีประวัติการตรวจ</div>'}`}
 function makeReport(){
   // One widescreen (16:9) print page. Source data matches the Dashboard filters.
   const s=summary(),records=s.rec,repairs=dashboardRepairRows();
