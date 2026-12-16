@@ -932,8 +932,8 @@ function tickets(){
    repairPage=Math.min(Math.max(1,repairPage),totalPages);
    const from=(repairPage-1)*REPAIR_PAGE_SIZE;
    const visible=items.slice(from,from+REPAIR_PAGE_SIZE);
-  return `<div class="row between" style="margin-bottom:5px"><h1>แจ้งซ่อม</h1><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button></div>
-  <p class="muted small" style="margin:5px 0 14px">ข้อมูลรายการแจ้งซ่อมจาก Google Form · แสดงผลแบบอ่านอย่างเดียว</p>
+  return `<div class="row between" style="margin-bottom:5px;flex-wrap:wrap"><h1>แจ้งซ่อม</h1><div class="row" style="gap:5px;flex-wrap:wrap"><a class="btn sm repair-form-link" href="${REPAIR_FORM_URL}" target="_blank" rel="noopener noreferrer">+ แจ้งซ่อม</a><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button></div></div>
+  <p class="muted small" style="margin:5px 0 14px">กด + แจ้งซ่อม เพื่อส่งรายการใหม่ผ่าน Google Form แล้วกด Sync เพื่ออัปเดตรายการ</p>
   ${!repairDataAvailable?`<div class="notice warnnotice" style="margin-bottom:12px">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้ กรุณาตรวจสิทธิ์ Google Sheet และการ Deploy Apps Script')}</div>`:''}
   ${repairPeriodControls()}
   <div class="kpis" style="margin-bottom:14px">
