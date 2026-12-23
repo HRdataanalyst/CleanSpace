@@ -258,6 +258,20 @@
 .staff-entry .staff-values span{font-size:10px;color:var(--muted)}
 .staff-summary .staff-meta{font-size:10px;line-height:1.7;color:var(--muted);margin-top:8px}
 .inspection-day:disabled{opacity:.55;cursor:not-allowed}
+
+/* Dashboard KPI cards: completion and quality are separate measures. */
+.dashboard-overview h2{margin-bottom:12px}
+.dashboard-overview .kpis{gap:8px}
+.dashboard-overview .kpi{min-width:0;padding:12px;box-shadow:none}
+.dashboard-overview .kpi .caption{font-size:11px;line-height:1.5;color:#56777c}
+.dashboard-overview .kpi .num{font-size:27px;line-height:1.22;overflow-wrap:anywhere;margin:6px 0}
+.dashboard-overview .kpi .progress{height:6px;margin:8px 0}
+.dashboard-overview .kpi .detail{color:var(--muted);font-size:10px;line-height:1.6}
+.dashboard-overview .kpi .missing-num{font-size:22px}
+.dashboard-overview .kpi .quality-bar>div{background:var(--good)}
+.dashboard-overview .overview-foot{color:var(--muted);font-size:10px;margin-top:11px;line-height:1.65}
+.rp1-kpi .rp1-kpi-detail{font-size:9px;color:#59767b;line-height:1.35}
+@media(max-width:355px){.dashboard-overview .kpi{padding:10px}.dashboard-overview .kpi .num{font-size:24px}.dashboard-overview .kpi .missing-num{font-size:19px}}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script defer src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
 <script>
@@ -1267,11 +1281,22 @@ function dashboardPeriodControls(){
   const r=dashboardDates();
   return `<div class="dashboard-period-controls">${selector}${detail}<div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()"><option value="all">ทุกอาคาร — ภาพรวม</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div><div class="wide muted small">${r.invalid?'<span style="color:var(--bad)">กรุณาเลือกวันที่เริ่มต้นไม่เกินวันที่สิ้นสุด</span>':esc(r.label)}</div></div>`;
 }
+function dashboardRoundKey(building,floor){return JSON.stringify([cleanBuildingName(building),String(floor)])}
+function dashboardRecordKey(r){return dashboardRoundKey(r.buildingName||buildingLabel(r.building),r.floor)}
 function periodRecords(){
-  return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&isWorkdayISO(bangkokDateISO(x.finishedAt))&&dateWithinDashboard(bangkokDateISO(x.finishedAt)));
+  const today=bangkokDateISO(),range=dashboardDates(),latest=new Map();
+  if(range.invalid)return [];
+  for(const r of db.completed){
+    const iso=bangkokDateISO(r.finishedAt);
+    if(r.pendingCloud||!r.finishedAt||iso>today||!isWorkdayISO(iso)||!dateWithinDashboard(iso))continue;
+    if(ui.filterBuilding!=='all'&&cleanBuildingName(r.buildingName||buildingLabel(r.building))!==cleanBuildingName(buildingLabel(ui.filterBuilding)))continue;
+    const key=iso+'|'+dashboardRecordKey(r),prev=latest.get(key);
+    if(!prev||String(r.finishedAt)>String(prev.finishedAt))latest.set(key,r);
+  }
+  return [...latest.values()];
 }
 function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}
-function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
+function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults).filter(r=>['pass','fail','repair'].includes(r.status)),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:completionPercent(results.filter(r=>r.status==='pass').length,results.length)}}
 function dashboardRepairRows(){
   if(!repairDataAvailable)return [];
   const selected=ui.filterBuilding==='all'?'':buildingLabel(ui.filterBuilding);
@@ -1357,11 +1382,79 @@ function staffPerformanceCard(perf=inspectorPerformance()){
   }).join('');
   return `<div class="card staff-summary"><div class="staff-summary-head"><h2>สรุปการทำงานแม่บ้าน</h2><span class="pill teal">${people.length} คน</span></div><div class="muted small">Completion ตามรอบชั้น/พื้นที่ที่รับผิดชอบ · จันทร์–ศุกร์</div>${known&&days?`<div class="muted micro" style="margin-top:5px">${days} วันทำงาน · ${esc(formatHistoryDay(from))} ถึง ${esc(formatHistoryDay(to))}</div>`:''}${noPlan?`<div class="notice" style="margin-top:10px">${esc(noPlan)}</div>`:''}${entries||'<div class="empty">ไม่พบรายชื่อใน Sheet รายชื่อแม่บ้าน</div>'}${perf.shared?'<p class="staff-meta">พื้นที่ร่วมแสดงแยกตามผู้รับผิดชอบ ไม่ควรนำยอดแต่ละคนมาบวกเป็นยอดรวมทีม</p>':''}</div>`;
 }
+// Overall completion: one planned floor/area per workday, regardless of inspector.
+// Use same recorded-history date bounds and plan fallback as Staff Performance.
+function dashboardCoverage(perf,s){
+  const ready=perf.known&&!perf.range.invalid;
+  const out={ready:false,total:0,done:0,missing:0,pending:0,days:0,completeDays:0,pct:0,missingPct:0};
+  if(!ready||!perf.days||!perf.from||!perf.to)return out;
+  const today=bangkokDateISO(),scope=ui.filterBuilding==='all'?null:cleanBuildingName(buildingLabel(ui.filterBuilding));
+  const current=BUILDINGS.map(b=>({building:b.name,floors:b.floors}));
+  const actualByDay=new Map(),pendingByDay=new Map();
+  function indexRecord(r,map){
+    const iso=bangkokDateISO(r.finishedAt);
+    if(iso<perf.from||iso>perf.to||!isWorkdayISO(iso))return;
+    if(!map.has(iso))map.set(iso,new Set());
+    map.get(iso).add(dashboardRecordKey(r));
+  }
+  s.rec.forEach(r=>indexRecord(r,actualByDay));
+  db.completed.filter(r=>r.pendingCloud).forEach(r=>indexRecord(r,pendingByDay));
+  for(let iso=perf.from;iso<=perf.to;iso=shiftISODate(iso,1)){
+    if(!isWorkdayISO(iso))continue;
+    const plan=iso!==today&&Array.isArray(dailyPlans[iso])?dailyPlans[iso]:current;
+    const planned=new Set();
+    for(const b of plan){
+      const building=cleanBuildingName(b.building);
+      if(!building||(scope&&scope!==building))continue;
+      for(const floor of Array.isArray(b.floors)?b.floors:[])planned.add(dashboardRoundKey(b.building,floor));
+    }
+    if(!planned.size)continue;
+    const actual=actualByDay.get(iso)||new Set(),pending=pendingByDay.get(iso)||new Set();
+    let dailyDone=0;
+    for(const key of planned){
+      if(actual.has(key))dailyDone++;
+      else if(pending.has(key))out.pending++;
+    }
+    out.days++;
+    out.total+=planned.size;out.done+=dailyDone;
+    if(dailyDone===planned.size)out.completeDays++;
+  }
+  out.ready=out.total>0;
+  out.missing=out.total-out.done;
+  out.pct=completionPercent(out.done,out.total);
+  out.missingPct=out.ready?100-out.pct:0;
+  return out;
+}
+function dashboardMetrics(s,perf){
+  const coverage=dashboardCoverage(perf,s),qualityTotal=s.pass+s.fail+s.repair;
+  const qualityKnown=Boolean(historySyncedAt)&&!perf.range.invalid,qualityReady=qualityKnown&&qualityTotal>0;
+  const problem=s.fail+s.repair;
+  return {coverage,qualityTotal,qualityKnown,qualityReady,problem,
+    completion:coverage.ready?coverage.pct+'%':'–',
+    quality:qualityReady?completionPercent(s.pass,qualityTotal)+'%':'–',
+    missing:coverage.ready?coverage.missing+' ('+coverage.missingPct+'%)':'–',
+    problems:qualityReady?String(problem):'–',
+    doneDetail:coverage.ready?'ตรวจครบ '+coverage.done+'/'+coverage.total+' รอบ':'ไม่มีแผนตรวจ / ข้อมูลไม่พร้อม',
+    qualityDetail:qualityReady?'ผ่านเกณฑ์ '+s.pass.toLocaleString('en-US')+'/'+qualityTotal.toLocaleString('en-US')+' จุด':qualityKnown?'ยังไม่มีจุดตรวจในช่วงที่เลือก':'กำลังรอข้อมูลจาก Google Sheets',
+    missingDetail:coverage.ready?'ทำครบทั้งวัน '+coverage.completeDays+'/'+coverage.days+' วัน':'ไม่มีแผนตรวจ / ข้อมูลไม่พร้อม',
+    problemDetail:qualityReady?'ไม่ผ่าน '+s.fail+' · แจ้งซ่อม '+s.repair+' จุด':'ยังไม่มีผลตรวจ'
+  };
+}
+function dashboardOverview(s,perf){
+  const m=dashboardMetrics(s,perf),c=m.coverage;
+  const progress=(ready,pct,label,extra='')=>`<div class="progress ${extra}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" ${ready?'aria-valuenow="'+pct+'"':''}><div style="width:${ready?pct:0}%"></div></div>`;
+  return `<div class="card dashboard-overview"><h2>ภาพรวมผลการปฏิบัติงาน</h2><div class="kpis">
+    <div class="kpi"><div class="caption">Inspection Completion<br>ความครบถ้วนของการตรวจ</div><div class="num" style="color:var(--teal)">${m.completion}</div>${progress(c.ready,c.pct,'Inspection Completion')}<div class="detail">${m.doneDetail}</div></div>
+    <div class="kpi"><div class="caption">Cleaning Quality<br>คุณภาพความสะอาด</div><div class="num" style="color:var(--good)">${m.quality}</div>${progress(m.qualityReady,completionPercent(s.pass,m.qualityTotal),'Cleaning Quality','quality-bar')}<div class="detail">${m.qualityDetail}</div></div>
+    <div class="kpi"><div class="caption">รอบที่ยังไม่ครบ</div><div class="num missing-num" style="color:var(--bad)">${m.missing}</div><div class="detail">${m.missingDetail}${c.pending?' · รอยืนยัน '+c.pending+' รอบ':''}</div></div>
+    <div class="kpi"><div class="caption">จุดที่พบปัญหา</div><div class="num" style="color:var(--warn)">${m.problems}</div><div class="detail">${m.problemDetail}</div></div>
+  </div>${c.ready?`<div class="overview-foot">${esc(formatHistoryDay(perf.from))} ถึง ${esc(formatHistoryDay(perf.to))} · จันทร์–ศุกร์</div>`:''}</div>`;
+}
 function dashboard(){
-  const s=summary();
+  const s=summary(),perf=inspectorPerformance();
   const options=`<option value="all">ทุกอาคาร</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}`;
   const bars=BUILDINGS.filter(x=>ui.filterBuilding==='all'||x.id===ui.filterBuilding).map(x=>{
-    const rec=s.rec.filter(z=>sameBuilding(z,x.id)),arr=rec.flatMap(flatResults);
+    const rec=s.rec.filter(z=>cleanBuildingName(z.buildingName||buildingLabel(z.building))===cleanBuildingName(x.name)),arr=rec.flatMap(flatResults).filter(z=>['pass','fail','repair'].includes(z.status));
     const total=arr.length;
     const pass=arr.filter(z=>z.status==='pass').length;
     const fail=arr.filter(z=>z.status==='fail').length;
@@ -1379,8 +1472,8 @@ function dashboard(){
   const inspectionsTotal=s.pass+s.fail+s.repair;
   const passEnd=inspectionsTotal?s.pass/inspectionsTotal*100:0;
   const failEnd=inspectionsTotal?(s.pass+s.fail)/inspectionsTotal*100:0;
-  const rate=inspectionsTotal?Math.round(s.pass/inspectionsTotal*100):0;
-  const pct=n=>inspectionsTotal?Math.round(n/inspectionsTotal*100)+'%':'0%';
+  const rate=inspectionsTotal?completionPercent(s.pass,inspectionsTotal)+'%':'–';
+  const pct=n=>inspectionsTotal?completionPercent(n,inspectionsTotal)+'%':'–';
   // Repair requests are sourced from the Google Form Raw Data, not from
   // browser/inspection "form opened" logs, which do not prove submission.
   const repairs=dashboardRepairRows();
@@ -1391,10 +1484,10 @@ function dashboard(){
   return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="saveReportPNG()">↓ บันทึกรายงาน</button></div></div>
     <p class="muted small" style="margin:4px 0 15px">ภาพรวมการตรวจความสะอาดและรายการแจ้งซ่อมจากระบบ</p>
     ${dashboardPeriodControls()}
-    ${staffPerformanceCard()}
-    <div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">แจ้งซ่อมจากผลตรวจ</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div>
+    ${dashboardOverview(s,perf)}
+    ${staffPerformanceCard(perf)}
     <div class="card" style="margin-top:12px"><h2>สัดส่วนผลการตรวจ</h2>
-      <div class="clean-chart-layout"><div class="donut dashboard-donut ${inspectionsTotal?'':'empty-donut'}" style="--pass-end:${passEnd}%;--fail-end:${failEnd}%" role="img" aria-label="ผ่านเกณฑ์ ${pct(s.pass)} ไม่ผ่านเกณฑ์ ${pct(s.fail)} แจ้งซ่อม ${pct(s.repair)}"><div class="inside"><span style="font-size:27px;font-weight:700">${rate}%</span><span class="muted micro">ผ่านเกณฑ์</span></div></div>
+      <div class="clean-chart-layout"><div class="donut dashboard-donut ${inspectionsTotal?'':'empty-donut'}" style="--pass-end:${passEnd}%;--fail-end:${failEnd}%" role="img" aria-label="ผ่านเกณฑ์ ${pct(s.pass)} ไม่ผ่านเกณฑ์ ${pct(s.fail)} แจ้งซ่อม ${pct(s.repair)}"><div class="inside"><span style="font-size:27px;font-weight:700">${rate}</span><span class="muted micro">ผ่านเกณฑ์</span></div></div>
         <div class="clean-chart-legend"><div class="legend-item"><span class="legend-dot" style="background:#04B88B"></span><span class="legend-label">ผ่านเกณฑ์</span><b>${s.pass} · ${pct(s.pass)}</b></div><div class="legend-item"><span class="legend-dot" style="background:#F04D69"></span><span class="legend-label">ไม่ผ่านเกณฑ์</span><b>${s.fail} · ${pct(s.fail)}</b></div><div class="legend-item"><span class="legend-dot" style="background:#F5A12C"></span><span class="legend-label">แจ้งซ่อม</span><b>${s.repair} · ${pct(s.repair)}</b></div></div>
       </div><div class="muted micro">คำนวณจากจุดตรวจหลักที่บันทึก ไม่ใช่จำนวนเกณฑ์ข้อย่อย</div>
     </div>
@@ -1402,6 +1495,8 @@ function dashboard(){
     <div class="card"><div class="row between"><h2>สรุปรายการแจ้งซ่อม</h2><span class="pill teal">Google Form</span></div>
       ${!repairDataAvailable?`<div class="notice warnnotice" style="margin-top:12px">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้ กรุณาซิงก์ใหม่')}</div>`:''}
       <div class="repair-summary-kpis"><div class="metric"><span class="caption">ทั้งหมด</span><b>${repairDataAvailable?repairs.length:'–'}</b></div><div class="metric"><span class="caption">In progress</span><b style="color:var(--warn)">${repairDataAvailable?progress.length:'–'}</b></div><div class="metric"><span class="caption">Close</span><b style="color:var(--good)">${repairDataAvailable?closed.length:'–'}</b></div></div>
+      <div class="row between" style="margin-top:12px"><div class="small bold">อัตราปิดงานแจ้งซ่อม</div><b style="color:var(--good)">${repairDataAvailable&&repairs.length?completionPercent(closed.length,repairs.length)+'%':'–'}</b></div>
+      <div class="progress" style="margin-top:5px"><div style="width:${repairDataAvailable&&repairs.length?100*closed.length/repairs.length:0}%"></div></div>
       ${repairDataAvailable&&others?`<div class="muted micro" style="margin-top:9px">สถานะอื่น / ไม่ระบุ ${others} รายการ</div>`:''}
       <div class="divider"></div><div class="row between"><h3>รายการที่ต้องติดตาม</h3><span class="pill repair-count-pill">${repairDataAvailable?progress.length+' รายการ':'ยังไม่พร้อม'}</span></div>
       ${!repairDataAvailable?'<div class="muted small" style="padding:13px 0">ยังไม่มีข้อมูลสถานะล่าสุดจาก Google Form</div>':latest.length?latest.map(x=>`<div class="repair-feed-item"><div class="row between" style="align-items:flex-start"><b style="font-size:12px;overflow-wrap:anywhere;flex:1">${esc(x.job||'ไม่ระบุงานที่แจ้ง')}</b><span class="pill warn">In progress</span></div><div class="muted micro" style="margin-top:6px">${repairDate(x.reportedAt)} · ${esc(x.building||'ไม่ระบุอาคาร')} · ชั้น ${esc(x.floor||'-')} · ${esc(x.type||'ไม่ระบุประเภท')}</div></div>`).join(''):'<div class="muted small" style="padding:13px 0">ไม่มีรายการ In progress ในช่วงเวลาที่เลือก</div>'}
@@ -1429,15 +1524,15 @@ function makeReport(){
   const s=summary(),records=s.rec,repairs=dashboardRepairRows();
   const building=ui.filterBuilding==='all'?'ทุกอาคาร — ภาพรวม':buildingLabel(ui.filterBuilding);
   const range=dashboardDates(),total=s.pass+s.fail+s.repair;
-  const pct=n=>total?Math.round(100*n/total):0;
+  const pct=n=>total?completionPercent(n,total)+'%':'–';
   const passEnd=total?100*s.pass/total:0,failEnd=total?100*(s.pass+s.fail)/total:0;
   const colors={pass:'#04B88B',fail:'#F04D69',repair:'#F5A12C'};
-  const kpi=(name,n,color='#163a41')=>`<div class="rp1-kpi"><span>${name}</span><strong style="color:${color}">${n}</strong></div>`;
+  const kpi=(name,n,color='#163a41',detail='')=>`<div class="rp1-kpi"><span>${name}</span><strong style="color:${color}">${n}</strong><div class="rp1-kpi-detail">${detail}</div></div>`;
   const legend=[['ผ่านเกณฑ์',s.pass,colors.pass],['ไม่ผ่านเกณฑ์',s.fail,colors.fail],['แจ้งซ่อม',s.repair,colors.repair]];
-  const donut=`<div class="rp1-donut-wrap"><div class="rp1-donut" style="background:${total?`conic-gradient(${colors.pass} 0 ${passEnd}%,${colors.fail} ${passEnd}% ${failEnd}%,${colors.repair} ${failEnd}% 100%)`:'#e7f2f2'}"><div class="rp1-hole"><strong>${pct(s.pass)}%</strong><small>ผ่านเกณฑ์</small></div></div><div class="rp1-legend">${legend.map(([label,n,color])=>`<div><i style="background:${color}"></i><span>${label}</span><b>${n} · ${pct(n)}%</b></div>`).join('')}</div></div>`;
+  const donut=`<div class="rp1-donut-wrap"><div class="rp1-donut" style="background:${total?`conic-gradient(${colors.pass} 0 ${passEnd}%,${colors.fail} ${passEnd}% ${failEnd}%,${colors.repair} ${failEnd}% 100%)`:'#e7f2f2'}"><div class="rp1-hole"><strong>${pct(s.pass)}</strong><small>ผ่านเกณฑ์</small></div></div><div class="rp1-legend">${legend.map(([label,n,color])=>`<div><i style="background:${color}"></i><span>${label}</span><b>${n} (${pct(n)})</b></div>`).join('')}</div></div>`;
   const buildings=BUILDINGS.filter(b=>ui.filterBuilding==='all'||b.id===ui.filterBuilding);
   const bars=buildings.map(b=>{
-    const arr=records.filter(r=>sameBuilding(r,b.id)).flatMap(flatResults),n=arr.length;
+    const arr=records.filter(r=>cleanBuildingName(r.buildingName||buildingLabel(r.building))===cleanBuildingName(b.name)).flatMap(flatResults).filter(x=>['pass','fail','repair'].includes(x.status)),n=arr.length;
     const pass=arr.filter(x=>x.status==='pass').length,fail=arr.filter(x=>x.status==='fail').length,repair=arr.filter(x=>x.status==='repair').length;
     const percent=x=>n?100*x/n:0;
     return `<div class="rp1-building"><div class="rp1-building-head"><b>${esc(b.name)}</b><span>${n?n+' จุด':'ไม่มีผลตรวจ'}</span></div><div class="rp1-stack"><i style="width:${percent(pass)}%;background:${colors.pass}"></i><i style="width:${percent(fail)}%;background:${colors.fail}"></i><i style="width:${percent(repair)}%;background:${colors.repair}"></i></div><div class="rp1-building-note">${n?`ผ่าน ${Math.round(percent(pass))}% · ไม่ผ่าน ${Math.round(percent(fail))}% · แจ้งซ่อม ${Math.round(percent(repair))}%`:'ยังไม่มีข้อมูลในช่วงเวลาที่เลือก'}</div></div>`;
@@ -1449,19 +1544,19 @@ function makeReport(){
   const followItems=!repairDataAvailable?`<div class="rp1-empty">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้')}</div>`:
     progress.length?progress.slice(0,maxShown).map(x=>`<div class="rp1-follow"><div class="rp1-follow-title">${esc(x.job||'ไม่ระบุงาน')}</div><div class="rp1-follow-meta">${repairDate(x.reportedAt)} · ${esc(x.building||'–')} · ชั้น ${esc(x.floor||'–')} · ${esc(x.type||'–')}</div></div>`).join(''):
     '<div class="rp1-empty">ไม่มีรายการ In progress ในช่วงเวลานี้</div>';
-  const perf=inspectorPerformance();
+  const perf=inspectorPerformance(),metrics=dashboardMetrics(s,perf);
   const staffReport=`<div class="rp1-staff-band"><div class="rp1-staff-title">สรุปการทำงานแม่บ้าน · จันทร์–ศุกร์ ${perf.days?' · '+perf.days+' วันทำงาน':''}</div><div class="rp1-staff-grid">${perf.people.map(p=>{
     const ready=perf.known&&perf.days>0&&p.total>0;
     return `<div class="rp1-staff-cell"><div class="staff-top"><span>${esc(p.name)}</span><strong>${ready?p.pct+'%':'–'}</strong></div><div class="staff-bottom">${ready?'ตรวจครบ '+p.done+'/'+p.total+' รอบ · ขาด '+p.missing+' ('+p.missingPct+'%)':'ไม่มีแผนตรวจ / ข้อมูลไม่พร้อม'}</div></div>`;
   }).join('')||'<div class="rp1-staff-cell">ไม่มีข้อมูลรายชื่อ</div>'}</div></div>`;
   $id('report').innerHTML=`<section class="report-slide rp1-slide">
     <div class="rp1-header"><div><div class="report-eyebrow">CLEANSPACE · CLEANING MONITORING SYSTEM</div><h1>สรุปผลตรวจความสะอาดและแจ้งซ่อม</h1><div class="report-period">${esc(building)} · ${esc(range.label)}</div></div><div class="rp1-date">จัดทำ ${date(now())}</div></div>
-    <div class="rp1-kpis">${kpi('รอบตรวจทั้งหมด',records.length)}${kpi('ผ่านเกณฑ์',s.pass,colors.pass)}${kpi('ไม่ผ่านเกณฑ์',s.fail,colors.fail)}${kpi('แจ้งซ่อมจากผลตรวจ',s.repair,colors.repair)}</div>
+    <div class="rp1-kpis">${kpi('Inspection Completion',metrics.completion,'#078f9a',metrics.doneDetail)}${kpi('Cleaning Quality',metrics.quality,colors.pass,metrics.qualityDetail)}${kpi('รอบที่ยังไม่ครบ',metrics.missing,colors.fail,metrics.missingDetail)}${kpi('จุดที่พบปัญหา',metrics.problems,colors.repair,metrics.problemDetail)}</div>
     ${staffReport}
     <div class="rp1-main">
       <div class="rp1-panel"><h2>สัดส่วนผลการตรวจ</h2>${donut}<div class="rp1-caption">คำนวณจากจำนวนจุดตรวจหลักที่บันทึก</div></div>
       <div class="rp1-panel"><h2>สัดส่วนผลตรวจแยกอาคาร</h2><div class="rp1-buildings">${bars||'<div class="rp1-empty">ยังไม่มีข้อมูลอาคาร</div>'}</div></div>
-      <div class="rp1-panel rp1-repairs"><h2>สรุปรายการแจ้งซ่อม <span class="rp1-source">Google Form</span></h2><div class="rp1-repair-kpis"><div>ทั้งหมด<b>${repairDataAvailable?repairs.length:'–'}</b></div><div>In progress<b style="color:${colors.repair}">${repairDataAvailable?progress.length:'–'}</b></div><div>Close<b style="color:${colors.pass}">${repairDataAvailable?closed.length:'–'}</b></div><div>อื่น ๆ<b>${repairDataAvailable?others:'–'}</b></div></div><div class="rp1-follow-head">รายการที่ต้องติดตาม <span>${repairDataAvailable?progress.length+' รายการ':'ข้อมูลไม่พร้อม'}</span></div><div class="rp1-follow-list">${followItems}</div>${progress.length>maxShown?`<div class="rp1-more">แสดง ${maxShown} จาก ${progress.length} รายการ · ดูรายการทั้งหมดใน Dashboard</div>`:''}</div>
+      <div class="rp1-panel rp1-repairs"><h2>สรุปรายการแจ้งซ่อม <span class="rp1-source">Google Form</span></h2><div class="rp1-repair-kpis"><div>ทั้งหมด<b>${repairDataAvailable?repairs.length:'–'}</b></div><div>In progress<b style="color:${colors.repair}">${repairDataAvailable?progress.length:'–'}</b></div><div>Close<b style="color:${colors.pass}">${repairDataAvailable?closed.length:'–'}</b></div><div>อื่น ๆ<b>${repairDataAvailable?others:'–'}</b></div></div><div class="rp1-caption" style="margin:4px 0;text-align:left">อัตราปิดงานแจ้งซ่อม: <b style="color:#16876d">${repairDataAvailable&&repairs.length?completionPercent(closed.length,repairs.length)+'%':'–'}</b></div><div class="rp1-follow-head">รายการที่ต้องติดตาม <span>${repairDataAvailable?progress.length+' รายการ':'ข้อมูลไม่พร้อม'}</span></div><div class="rp1-follow-list">${followItems}</div>${progress.length>maxShown?`<div class="rp1-more">แสดง ${maxShown} จาก ${progress.length} รายการ · ดูรายการทั้งหมดใน Dashboard</div>`:''}</div>
     </div><div class="rp1-footer">ข้อมูลจาก CleanSpace / Google Sheets · ${esc(range.label)} <span>1 / 1</span></div>
   </section>`;
    // Report is prepared for image export; do not open the print dialog.
