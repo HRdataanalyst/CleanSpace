@@ -191,6 +191,41 @@
 /* Navigation icons: crisp, consistent outlines on mobile. */
 .bottomnav .navbtn .ico{width:25px;height:25px;display:flex;align-items:center;justify-content:center;line-height:1}
 .bottomnav .navbtn .ico svg{display:block;flex:none}
+/* Inspection: one selected Bangkok date for current and read-only historical results. */
+.inspection-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.inspection-heading h1{margin:0;flex:1}
+.inspection-heading .row{gap:5px;flex-shrink:0}
+.inspection-heading .btn{font-size:10px;padding:7px 9px;min-height:35px;white-space:nowrap}
+.inspection-datebox{padding:12px 11px;margin-bottom:12px;box-shadow:none}
+.inspection-date-top{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:10px}
+.inspection-date-top label{font-size:12px;font-weight:600;white-space:nowrap}
+.inspection-date-top input{background:#f7fbfa;border:1px solid #dcebea;border-radius:8px;color:var(--ink);padding:6px 7px;font-size:11px;width:144px;max-width:48%;min-height:36px;min-width:0}
+.inspection-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.inspection-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:65px;padding:6px 1px;background:#f5f9f8;border:1px solid transparent;border-radius:10px;color:#526f73;line-height:1.28}
+.inspection-day.active{background:#e0f6f1;border-color:#0ca99e;color:#078790}
+.inspection-day .weekday{font-size:10px;color:#6f8a8a;white-space:nowrap}.inspection-day.active .weekday{color:#078790}
+.inspection-day .day-number{font-size:15px;font-weight:700}
+.inspection-day .day-percent{font-size:10px;font-weight:600;color:#108477;white-space:nowrap}.inspection-day .day-percent.low{color:#a97732}.inspection-day .day-percent.none{color:#87999a}
+.inspection-datebox .daily-legend{margin:7px 1px 0}
+.completion-hero{background:linear-gradient(120deg,#087f8d,#0cae9f);color:white;border:0;padding:15px 16px 14px;margin-bottom:15px;box-shadow:0 6px 18px #078f9a1e}
+.completion-hero .daily-number{font-size:42px;line-height:1.08;font-weight:700;letter-spacing:-1.5px;margin:5px 0 7px}
+.completion-hero .daily-sub{color:#e7fffb;font-size:11px;line-height:1.6}
+.completion-hero .daily-count{font-size:17px;font-weight:700;margin-top:5px;line-height:1.4}
+.completion-hero .progress{background:#ffffff40;height:9px}.completion-hero .progress>div{background:white}
+.completion-hero .daily-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#effffc;font-size:11px}
+.completion-hero .daily-lock{background:#ffffff25;color:white;white-space:nowrap;border-radius:20px;padding:4px 7px;font-size:10px}
+.inspection-buildings-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px}
+.inspection-buildings-title h2{margin:0;font-size:15px}
+.history-bldg{background:#fff;border:1px solid var(--line);border-radius:15px;margin:0 0 9px;padding:0;overflow:hidden;box-shadow:none}
+.history-bldg summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:13px 12px;min-height:79px}
+.history-bldg summary::-webkit-details-marker{display:none}
+.history-bldg .body{flex:1;min-width:0}.history-bldg .circle{flex:none}
+.history-bldg .hist-chevron{color:#a1b9ba;font-size:19px;line-height:1;flex:none}.history-bldg[open] summary>.hist-chevron{transform:rotate(90deg)}
+.history-floor-list{padding:0 13px 10px}
+.history-floor{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:11px}
+.history-floor-info{flex:1;min-width:0;overflow-wrap:anywhere}
+.daily-legend{font-size:10px;line-height:1.7;color:var(--muted);margin-top:8px}
+@media(max-width:350px){.inspection-datebox{padding:10px 6px}.inspection-days{gap:2px}.inspection-day .day-number{font-size:14px}.inspection-day .weekday,.inspection-day .day-percent{font-size:9px}.inspection-date-top input{max-width:48%;width:131px}.inspection-heading .btn{padding:6px 7px}}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script defer src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
 <script>
@@ -330,13 +365,14 @@ async function hydrateForUpload(rec){
   return out;
 }
 async function retryPendingInspections(){
-  const pending=db.completed.filter(x=>x.pendingCloud);
-  if(!pending.length){notify('ไม่มีเคสรอซิงก์');return}
+  const pending=db.completed.filter(x=>x.pendingCloud&&bangkokDateISO(x.finishedAt)===bangkokDateISO());
+  if(!pending.length){notify('ไม่มีเคสของวันนี้ที่รอซิงก์ · รายการย้อนหลังถูกล็อก');return}
   if(busySaving){notify('กำลังส่งข้อมูลอยู่');return}
   busySaving=true;
   try{
     for(const rec of pending){
       const payload=await hydrateForUpload(rec);
+      if(bangkokDateISO(rec.finishedAt)!==bangkokDateISO()){notify('ขึ้นวันใหม่แล้ว ไม่สามารถส่งย้อนหลังได้');break}
       delete payload.pendingCloud;
       await cloudPost({operation:'inspection',record:payload});
     }
@@ -369,6 +405,9 @@ let repairPeriod={period:'all',weekDate:bangkokDateISO(),rangeStart:bangkokDateI
 const REPAIR_PAGE_SIZE=10;
 let repairPage=1;
 let cloudLoading=false;
+let dailyPlans={};
+let dailyPlanError='';
+let historySyncedAt='';
 function loadCloud(){
   if(!CLOUD_API_URL||cloudLoading)return;
   cloudLoading=true;cloudError='';
@@ -380,7 +419,7 @@ function loadCloud(){
     cleanup();cloudError=message;
     // Keep the last successfully loaded building list instead of replacing Home with an error page.
     if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=message}
-    if(ui.page==='home'||ui.page==='buildings')render();
+    if(['home','buildings','floors','areas'].includes(ui.page))render();
     notify(message);
   }
   window[callbackName]=(response)=>{
@@ -388,7 +427,7 @@ function loadCloud(){
     if(!response||!response.ok){
       cloudError='Google Sheets ยังไม่พร้อม: '+(response?.error||'ไม่ทราบสาเหตุ');
       if(!BUILDINGS.length){MAPPING_STATE='error';MAPPING_MESSAGE=cloudError}
-      if(ui.page==='home'||ui.page==='buildings')render();notify(cloudError);return;
+      if(['home','buildings','floors','areas'].includes(ui.page))render();notify(cloudError);return;
     }
     try{
       applyBuildingZones(response.buildingZones);
@@ -412,6 +451,9 @@ function loadCloud(){
     // A successful cloud response is authoritative. Deleted Sheet rows must not
     // reappear from an old localStorage cache on the next sync.
     const received=Array.isArray(response.completed)?response.completed:[];
+    dailyPlans=response.dailyPlans&&typeof response.dailyPlans==='object'?response.dailyPlans:{};
+    dailyPlanError=String(response.dailyPlanError||'');
+    historySyncedAt=now();
     // A Cloud read is the acknowledgement for no-cors POST. Preserve unconfirmed photos.
     const confirmed=db.completed.filter(x=>x.pendingCloud&&received.some(y=>String(y.id)===String(x.id)));
     db.completed=[...received,...db.completed.filter(x=>x.pendingCloud&&!received.some(y=>String(y.id)===String(x.id)))];
@@ -513,14 +555,14 @@ let inspectorAssignments=[];
 let selectedInspector='';
 let inspectorsLoaded=false;
 function load(){try{const v=JSON.parse(localStorage.getItem(STORE));return v&&Array.isArray(v.completed)?Object.assign(structuredClone(base),v):structuredClone(base)}catch(e){return structuredClone(base)}}
-let db=load();let ui={page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',weekDate:bangkokDateISO(),rangeStart:bangkokDateISO(),rangeEnd:bangkokDateISO(),month:bangkokDateISO().slice(0,7),ticketFilter:'all',historyFilter:'all',selectedTicket:null};
+let db=load();let ui={inspectionDate:bangkokDateISO(),inspectionDay:bangkokDateISO(),page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',weekDate:bangkokDateISO(),rangeStart:bangkokDateISO(),rangeEnd:bangkokDateISO(),month:bangkokDateISO().slice(0,7),ticketFilter:'all',historyFilter:'all',selectedTicket:null};
 function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('ไม่สามารถเก็บข้อมูลย่อได้ กรุณาอย่าล้างข้อมูลเว็บไซต์');return false}}
 function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return selectedInspector||'ยังไม่ได้เลือกผู้ตรวจ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
 // วันตรวจใช้เวลาไทย (Asia/Bangkok) ทั้งเว็บและ Apps Script
 const DAILY_TZ='Asia/Bangkok';
 function thaiDay(value=new Date()){
   const d=value instanceof Date?value:new Date(value);
-  return new Intl.DateTimeFormat('en-CA',{timeZone:DAILY_TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+  return bangkokDateISO(d);
 }
 function buildingLabel(building){return BUILDINGS.find(x=>x.id===building)?.name||String(building||'')}
 function sameBuilding(record,building){
@@ -530,7 +572,7 @@ function sameBuilding(record,building){
 }
 function completedToday(building,floor){
   return db.completed.filter(x=>sameBuilding(x,building)&&String(x.floor)===String(floor)&&
-    x.finishedAt&&thaiDay(x.finishedAt)===thaiDay()).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)))[0]||null;
+    x.finishedAt&&thaiDay(x.finishedAt)===thaiDay()).sort((a,b)=>Number(Boolean(a.pendingCloud))-Number(Boolean(b.pendingCloud))||String(b.finishedAt).localeCompare(String(a.finishedAt)))[0]||null;
 }
 function todayProgress(building,floor){
   const total=floorPoints(building,floor).length;
@@ -557,7 +599,7 @@ function navIcon(name){
 }
 function nav(){
   return [['home','home','หน้าแรก'],['buildings','inspection','ตรวจงาน'],['tickets','repair','แจ้งซ่อม'],['dashboard','dashboard','Dashboard']]
-    .map(([p,ico,label])=>`<button class="navbtn ${ui.page===p?'active':''}" onclick="go('${p}')" aria-label="${label}" ${ui.page===p?'aria-current="page"':''}><span class="ico">${navIcon(ico)}</span>${label}</button>`).join('');
+    .map(([p,ico,label])=>`<button class="navbtn ${(ui.page===p||(p==='buildings'&&['floors','areas','checklist'].includes(ui.page)))?'active':''}" onclick="go('${p}')" aria-label="${label}" ${(ui.page===p||(p==='buildings'&&['floors','areas','checklist'].includes(ui.page)))?'aria-current="page"':''}><span class="ico">${navIcon(ico)}</span>${label}</button>`).join('');
 }
 // Compare "A" / "อาคาร A" consistently; BJC1 and BJC2 stay distinct.
 function cleanBuildingName(value){return norm(value).replace(/^อาคาร\s*/,'').replace(/\s+/g,'')}
@@ -596,11 +638,17 @@ function chooseInspector(value){
 }
 function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history})[ui.page]();hydratePhotoPreviews().catch(console.warn);window.scrollTo({top:0,behavior:'instant'})}
 function go(p){
+  if(p==='buildings')ui.inspectionDate=bangkokDateISO();
+  if(['floors','areas','checklist'].includes(p)){
+    if(ui.inspectionDate!==bangkokDateISO()){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว · กรุณากลับวันนี้');return}
+    ui.inspectionDay=bangkokDateISO();
+  }
   if(['buildings','floors','areas','checklist'].includes(p)&&!requireInspector())return;
   if(['floors','areas','checklist'].includes(p)&&!requireAssignedBuilding(ui.building))return;
   ui.page=p;render();
 }
 function gotoFloor(building,floorIndex){
+  if(ui.inspectionDate!==bangkokDateISO()){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว');return}
   if(!requireAssignedBuilding(building))return;
   ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas');
 }
@@ -621,6 +669,8 @@ function home(){
   const buildingList=myBuildings.length?myBuildings.map(buildingCard).join(''):
     `<div class="card muted small">${BUILDINGS.length?'ไม่พบอาคารที่ตรงกับพื้นที่รับผิดชอบใน Building Zone':'ยังไม่มีข้อมูลอาคาร กรุณาซิงก์อีกครั้ง'}</div>`;
   const myPending=db.completed.filter(x=>x.pendingCloud&&myBuildings.some(b=>sameBuilding(x,b.id)));
+  const stalePending=myPending.filter(x=>bangkokDateISO(x.finishedAt)!==bangkokDateISO());
+  const todayPending=myPending.filter(x=>bangkokDateISO(x.finishedAt)===bangkokDateISO());
   return `<div style="margin-bottom:14px"><div class="muted small">ยินดีต้อนรับ 👋</div><h1>${nameReady?'คุณ'+esc(selectedInspector):'เลือกชื่อหัวหน้าแม่บ้าน'}</h1><div class="muted small">${date(now())} · ${nameReady?'พร้อมเริ่มตรวจความสะอาด':'กรุณาเลือกรายชื่อก่อนเริ่มตรวจงาน'}</div></div>
     <div class="card" style="padding:19px;border:1px solid #c9e9e5;background:linear-gradient(145deg,#ffffff,#edfaf7)">
       <div class="small bold" style="color:var(--teal)">เริ่มต้นการตรวจงาน</div>
@@ -639,25 +689,126 @@ function home(){
     </div>
     <div class="sectiontop"><h2>อาคารและพื้นที่ที่ต้องตรวจ</h2><span class="pill teal">${myBuildings.length} พื้นที่</span></div>
     <div class="home-sync"><span class="home-sync-dot ${statusClass}"></span><span>${esc(homeSyncLabel())}</span>${cloudError?'<button class="linkbtn" onclick="loadCloud()">ลองใหม่</button>':''}</div>
-    ${myPending.length?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${myPending.length} เคสรอยืนยันการบันทึกใน Google Sheets <button class="btn secondary sm" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
+    ${todayPending.length?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${todayPending.length} เคสของวันนี้รอยืนยัน Google Sheets <button class="btn secondary sm" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
+    ${stalePending.length?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${stalePending.length} เคสย้อนหลังที่ยังไม่ได้ยืนยันจาก Google Sheets ระบบไม่อนุญาตให้ส่งผลย้อนหลังแล้ว กรุณาตรวจสถานะกับผู้ดูแล <button class="btn secondary sm" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
     ${buildingList}` : ''}`;
 }
 const AREA_FLOOR='พื้นที่ทั่วไป';
 function isFloorless(x=b()){return x.floors.length===1&&x.floors[0]===AREA_FLOOR}
 function inspectionBack(){go(isFloorless()?'buildings':'floors')}
 function openBuilding(id){
+  if(ui.page==='buildings'&&ui.inspectionDate!==bangkokDateISO()){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว');return}
   if(!requireAssignedBuilding(id))return;
+  ui.inspectionDate=bangkokDateISO();ui.inspectionDay=bangkokDateISO();
   ui.building=id;
   if(isFloorless())gotoFloor(id,0);else go('floors');
 }
+// Completion = distinct completed floors/areas, not the pass rate of individual checks.
+// Historical numerator uses only cloud-confirmed cases; local drafts and pending uploads are excluded.
+function completionPercent(done,total){return total?(done===total?100:Math.min(99,Math.round(100*done/total))):0}
+function formatHistoryDay(iso){
+  return new Date(iso+'T12:00:00+07:00').toLocaleDateString('th-TH',{timeZone:DAILY_TZ,weekday:'short',day:'numeric',month:'short',year:'numeric'});
+}
+function dayCompletion(iso,scope=assignedBuildings(),recordPool=db.completed){
+  const today=iso===bangkokDateISO();
+  const snap=!today&&Array.isArray(dailyPlans[iso])?dailyPlans[iso]:null;
+  const records=recordPool.filter(r=>!r.pendingCloud&&r.finishedAt&&bangkokDateISO(r.finishedAt)===iso);
+  const local=today?recordPool.filter(r=>r.pendingCloud&&r.finishedAt&&bangkokDateISO(r.finishedAt)===iso):[];
+  const groups=scope.map(x=>{
+    const matches=r=>sameBuilding(r,x.id);
+    const saved=records.filter(matches),pending=local.filter(matches);
+    const plan=snap?snap.find(y=>cleanBuildingName(y.building)===cleanBuildingName(x.name)):null;
+    // A missing building in an existing daily snapshot was not in that day's plan.
+    const floors=snap?(Array.isArray(plan?.floors)?[...new Set(plan.floors.map(String))]:[]):x.floors.map(String);
+    const items=floors.map(f=>{
+      const pool=saved.filter(r=>String(r.floor)===f).sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt)));
+      const record=pool[0]||null;
+      const unconfirmed=!record&&pending.some(r=>String(r.floor)===f);
+      return {floor:f,record,pending:unconfirmed};
+    });
+    const done=items.filter(v=>v.record).length,pendingCount=items.filter(v=>v.pending).length;
+    return {building:x,total:items.length,done,pending:pendingCount,items,extra:saved.filter(r=>!floors.includes(String(r.floor)))};
+  });
+  const total=groups.reduce((n,g)=>n+g.total,0),done=groups.reduce((n,g)=>n+g.done,0),pending=groups.reduce((n,g)=>n+g.pending,0);
+  return {iso,total,done,pending,pct:completionPercent(done,total),groups,estimated:!today&&!snap};
+}
+function completionHero(d){
+  const known=Boolean(historySyncedAt),past=d.iso!==bangkokDateISO();
+  const value=known&&d.total?(d.estimated?'≈':'')+d.pct+'%':'–';
+  const count=known?d.done:'–';
+  const remaining=known?d.total-d.done:'–';
+  return `<div class="card completion-hero"><div class="row between" style="align-items:center"><div><div class="daily-sub">Daily Completion</div><div class="daily-number">${value}</div></div><div style="text-align:right"><div class="daily-sub">${esc(formatHistoryDay(d.iso))}</div><div class="daily-count">${count}/${d.total}</div><div class="daily-sub">ชั้น/พื้นที่</div></div></div><div class="progress" style="margin:8px 0 10px" role="progressbar" aria-label="Daily Completion" aria-valuemin="0" aria-valuemax="100" ${known&&d.total?'aria-valuenow="'+d.pct+'"':''}><div style="width:${known?d.pct:0}%"></div></div><div class="daily-foot"><span>${known?`ตรวจครบ ${count} · ${past?'ไม่พบผลตรวจ':'ยังไม่ครบ'} ${remaining}${d.pending?' (รอซิงก์ '+d.pending+')':''}`:'กำลังรอข้อมูลจาก Google Sheets'}</span>${past?'<span class="daily-lock">🔒 ดูย้อนหลังเท่านั้น</span>':'<span>ตรวจงานวันนี้</span>'}</div></div>`;
+}
+function validInspectionDate(iso){
+  if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso)||iso<'1900-01-01'||iso>bangkokDateISO())return false;
+  const d=new Date(iso+'T12:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso;
+}
+function selectInspectionDate(iso){
+  if(ui.page!=='buildings'||!requireInspector())return;
+  if(!validInspectionDate(iso)){notify('กรุณาเลือกวันที่วันนี้หรือย้อนหลัง');render();return}
+  ui.inspectionDate=iso;render();
+}
+function inspectionDateWindow(selected,today=bangkokDateISO()){
+  // Recent 7 days by default. For older selections, center the chosen date.
+  let end=selected>=shiftISODate(today,-6)?today:shiftISODate(selected,3);
+  if(end>today)end=today;
+  if(end<'1900-01-07')end='1900-01-07';
+  return Array.from({length:7},(_,i)=>shiftISODate(end,i-6));
+}
+function inspectionDateStrip(selected,today,scope,byDate){
+  const dates=inspectionDateWindow(selected,today),known=Boolean(historySyncedAt);
+  const summaries=dates.map(iso=>dayCompletion(iso,scope,byDate.get(iso)||[]));
+  return `<div class="card inspection-datebox"><div class="inspection-date-top"><label for="inspectionDatePicker">ความคืบหน้ารายวัน</label><input type="date" id="inspectionDatePicker" aria-label="เลือกวันที่ตรวจงาน" value="${esc(selected)}" max="${today}" min="1900-01-01" onchange="selectInspectionDate(this.value)"></div><div class="inspection-days" role="group" aria-label="ผลตรวจ 7 วัน">${summaries.map(row=>{
+    const iso=row.iso,active=iso===selected,day=new Date(iso+'T12:00:00+07:00');
+    const weekday=iso===today?'วันนี้':day.toLocaleDateString('th-TH',{timeZone:DAILY_TZ,weekday:'short'});
+    const value=known&&row.total?(row.estimated?'≈':'')+row.pct+'%':'–';
+    const cls=!known||!row.total||!row.done?'none':row.pct<80?'low':'';
+    return `<button type="button" class="inspection-day ${active?'active':''}" aria-pressed="${active}" aria-label="${esc(formatHistoryDay(iso)+' · '+value)}" onclick="selectInspectionDate('${iso}')"><span class="weekday">${esc(weekday)}</span><span class="day-number">${Number(iso.slice(8,10))}</span><span class="day-percent ${cls}">${value}</span></button>`;
+  }).join('')}</div>${known&&summaries.some(row=>row.estimated)?'<p class="daily-legend">≈ ใช้แผนจำนวนชั้น/พื้นที่ปัจจุบันโดยประมาณ</p>':''}</div>`;
+}
+function historyBuildingCard(g){
+  const x=g.building,rate=completionPercent(g.done,g.total),known=Boolean(historySyncedAt),direct=isFloorless(x);
+  const value=known&&g.total?rate+'%':'–';
+  return `<details class="history-bldg"><summary><span class="circle">${direct?(x.pointsByFloor[AREA_FLOOR]?.[0]?.icon||'📍'):'🏢'}</span><span class="body"><span class="row between"><b style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(x.name)}</b><span class="pill ${known&&g.total&&g.done===g.total?'good':'teal'}">${value}</span></span><span class="muted small">${!g.total?'ไม่อยู่ในแผนวันนั้น':`ตรวจครบ ${known?g.done:'–'}/${g.total} ${direct?'พื้นที่':'ชั้น'}`}</span><div class="progress" style="margin-top:8px"><div style="width:${known?rate:0}%"></div></div></span><span class="hist-chevron">›</span></summary>
+  <div class="history-floor-list">${g.items.map(item=>{
+    const r=item.record;
+    return `<div class="history-floor"><div class="history-floor-info"><b>${item.floor===AREA_FLOOR?'พื้นที่ทั่วไป':'ชั้น '+esc(item.floor)}</b>${r?`<div class="muted micro">${esc(r.inspector)} · ${new Date(r.finishedAt).toLocaleTimeString('th-TH',{timeZone:DAILY_TZ,hour:'2-digit',minute:'2-digit'})} น.</div>${inspectionPhotoLinks(r)}`:''}</div><span class="pill ${r?'good':known?'warn':''}">${r?'✓ ตรวจครบ':known?'ไม่พบผลตรวจ':'รอข้อมูล'}</span></div>`;
+  }).join('')}${g.extra.length?`<div class="muted small" style="margin-top:8px">มีผลตรวจนอกแผนที่ใช้คำนวณ: ${esc([...new Set(g.extra.map(r=>r.floor))].join(', '))}</div>`:''}</div></details>`;
+}
 function buildingCard(x){
   const total=x.floors.length;
-  const done=x.floors.filter(f=>Boolean(completedToday(x.id,f))).length;
-  const pct=total?Math.round(done/total*100):0;
-  const direct=isFloorless(x);
-  return `<button class="listitem" onclick="openBuilding('${x.id}')"><span class="circle">${direct?(x.pointsByFloor[AREA_FLOOR]?.[0]?.icon||'📍'):'🏢'}</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill ${direct&&done?'good':'teal'}">${direct?(done?'ตรวจครบ':'เข้าตรวจ'):`${total} ชั้น`}</span></span><span class="muted small">${direct?(done?'ตรวจครบวันนี้':'ยังไม่ได้ตรวจวันนี้'):`ตรวจครบวันนี้ ${done}/${total} ชั้น`}</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
+  const done=x.floors.filter(f=>{const r=completedToday(x.id,f);return r&&!r.pendingCloud}).length;
+  const pending=x.floors.filter(f=>completedToday(x.id,f)?.pendingCloud).length;
+  const pct=completionPercent(done,total),direct=isFloorless(x);
+  return `<button class="listitem" onclick="openBuilding('${x.id}')"><span class="circle">${direct?(x.pointsByFloor[AREA_FLOOR]?.[0]?.icon||'📍'):'🏢'}</span><span class="body"><span class="row between"><b>${esc(x.name)}</b><span class="pill ${done===total?'good':'teal'}">${pct}%</span></span><span class="muted small">${direct?(done?'ตรวจครบวันนี้':'ยังไม่ยืนยันผลตรวจ'):`ตรวจครบวันนี้ ${done}/${total} ชั้น`}${pending?' · รอซิงก์ '+pending:''}</span><div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div></span><span class="chev">›</span></button>`;
 }
-function buildings(){if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';if(MAPPING_STATE!=='ready')return mappingNotice();return `<h1>เลือกอาคาร</h1><p class="muted small" style="margin:5px 0 17px">ตรวจแยกอาคารและชั้น โดยมีมาตรฐานเดียวกันทุกประเภทพื้นที่</p>${assignedBuildings().map(buildingCard).join('')}`}
+function buildings(){
+  if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
+  if(MAPPING_STATE!=='ready')return mappingNotice();
+  const today=bangkokDateISO();
+  if(!validInspectionDate(ui.inspectionDate))ui.inspectionDate=today;
+  const selected=ui.inspectionDate,past=selected!==today,scope=assignedBuildings();
+  const byDate=new Map();
+  db.completed.forEach(r=>{
+    if(!r.finishedAt)return;
+    const iso=bangkokDateISO(r.finishedAt);
+    if(!byDate.has(iso))byDate.set(iso,[]);
+    byDate.get(iso).push(r);
+  });
+  const d=dayCompletion(selected,scope,byDate.get(selected)||[]);
+  const known=Boolean(historySyncedAt);
+  return `<div class="inspection-heading"><h1>ตรวจงาน</h1><div class="row">${past?`<button class="btn secondary sm" onclick="selectInspectionDate('${today}')">กลับวันนี้</button>`:''}<button class="btn secondary sm" onclick="loadCloud()" ${cloudLoading?'disabled':''}>↻ ซิงก์</button></div></div>
+  ${inspectionDateStrip(selected,today,scope,byDate)}
+  ${completionHero(d)}
+  ${past&&d.estimated?`<div class="notice warnnotice" style="margin-bottom:12px">วันที่นี้ไม่มีแผนที่บันทึกไว้ ใช้ Building Zone ปัจจุบันคำนวณโดยประมาณ${dailyPlanError?' · ข้อมูลแผนย้อนหลังไม่พร้อม':''}</div>`:''}
+  ${past&&known&&d.done===0?`<p class="daily-legend" style="margin:0 0 12px">ไม่พบผลตรวจที่ยืนยันแล้วในวันที่เลือก ระบบไม่สามารถระบุได้ว่าเป็นวันหยุดหรือวันที่ไม่มีการตรวจ</p>`:''}
+  ${!past&&d.pending?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${d.pending} ชั้น/พื้นที่รอยืนยัน Google Sheets <button class="linkbtn" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="linkbtn" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
+  ${cloudError?`<div class="notice warnnotice" style="margin-bottom:12px">${esc(cloudError)} · แสดงข้อมูลล่าสุดที่มี</div>`:''}
+  <div class="inspection-buildings-title"><h2>${past?'ผลตรวจตามอาคาร':'เลือกอาคาร'}</h2><span class="muted micro">${past?'แตะเพื่อดูแต่ละชั้น':'แตะเพื่อเข้าตรวจ'}</span></div>
+  ${(past?d.groups.map(historyBuildingCard):scope.map(buildingCard)).join('')||'<div class="card empty">ไม่พบพื้นที่รับผิดชอบ</div>'}
+  <p class="daily-legend">คิดจากจำนวนชั้น/พื้นที่ที่บันทึกครบและยืนยันใน Google Sheets ÷ จำนวนชั้น/พื้นที่ทั้งหมด × 100${historySyncedAt?' · อัปเดต '+new Date(historySyncedAt).toLocaleString('th-TH',{timeZone:DAILY_TZ,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.':''}</p>`;
+}
 function floors(){
   if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
   if(MAPPING_STATE!=='ready')return mappingNotice();
@@ -665,14 +816,14 @@ function floors(){
   const x=b();
   return `<button class="back" onclick="go('buildings')">‹ กลับหน้าเลือกอาคาร</button><h1>${esc(x.name)}</h1><p class="muted small" style="margin:4px 0 15px">ตรวจวันละ 1 รอบต่อชั้น · ${x.floors.length} ชั้น</p>${x.floors.map((f,i)=>{
     const p=todayProgress(x.id,f),prev=lastCompleted(x.id,f),pct=p.total?Math.round(p.count/p.total*100):0;
-    const label=p.record?'<span class="pill good">✓ ตรวจครบวันนี้</span>':p.count?`<span class="pill teal">กำลังตรวจ ${p.count}/${p.total}</span>`:'<span class="pill">รอตรวจวันนี้</span>';
-    const desc=p.record?`ตรวจแล้ว ${p.total}/${p.total} จุด · 100% · ${time(p.record.finishedAt)}`:`${p.count}/${p.total} จุดของวันนี้${prev?' · ตรวจล่าสุด '+date(prev.finishedAt):''}`;
+    const label=p.record?(p.record.pendingCloud?'<span class="pill warn">รอยืนยัน</span>':'<span class="pill good">✓ ตรวจครบวันนี้</span>'):p.count?`<span class="pill teal">กำลังตรวจ ${p.count}/${p.total}</span>`:'<span class="pill">รอตรวจวันนี้</span>';
+    const desc=p.record?`ตรวจแล้ว ${p.total}/${p.total} จุด · ${p.record.pendingCloud?'รอยืนยัน':'100%'} · ${time(p.record.finishedAt)}`:`${p.count}/${p.total} จุดของวันนี้${prev?' · ตรวจล่าสุด '+date(prev.finishedAt):''}`;
     return `<button class="listitem" onclick="gotoFloor('${x.id}',${i})"><span class="circle">${esc(f)}</span><span class="body"><span class="row between"><b>ชั้น ${esc(f)}</b>${label}</span><div class="progress" style="margin:8px 0 5px"><div style="width:${pct}%"></div></div><span class="muted micro">${desc}</span></span><span class="chev">›</span></button>`;
   }).join('')}`;
 }
 function completedFloorView(rec){
   const data=flatResults(rec);
-  return `<button class="back" onclick="inspectionBack()">‹ ${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button><div class="card" style="margin-top:8px"><span class="pill good">✓ ตรวจครบวันนี้</span><h1 style="margin:10px 0">${esc(b().name)}${isFloorless()?'':` · ชั้น ${esc(ui.floor)}`}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}${rec.pendingCloud?' · รอยืนยัน Google Sheets':''}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">${isFloorless()?'พื้นที่นี้':'ชั้นนี้'}บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="inspectionBack()">${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button>`;
+  return `<button class="back" onclick="inspectionBack()">‹ ${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button><div class="card" style="margin-top:8px"><span class="pill ${rec.pendingCloud?'warn':'good'}">${rec.pendingCloud?'รอยืนยัน Google Sheets':'✓ ตรวจครบวันนี้'}</span><h1 style="margin:10px 0">${esc(b().name)}${isFloorless()?'':` · ชั้น ${esc(ui.floor)}`}</h1><p class="muted small">ตรวจ ${data.length}/${data.length} จุด (100%) · ${date(rec.finishedAt)} ${time(rec.finishedAt)}${rec.pendingCloud?' · รอยืนยัน Google Sheets':''}</p><div class="progress" style="margin-top:13px"><div style="width:100%"></div></div><div class="notice" style="margin-top:12px">${isFloorless()?'พื้นที่นี้':'ชั้นนี้'}บันทึกผลครบแล้ว วันนี้ไม่สามารถบันทึกรอบซ้ำได้ พรุ่งนี้จะเริ่มรอบตรวจใหม่อัตโนมัติ</div></div><h2 style="margin:17px 0 12px">สรุปผลตรวจวันนี้</h2>${data.map(r=>`<div class="card"><div class="row between"><b>${esc(r.area)}</b><span class="pill ${r.status==='pass'?'good':r.status==='fail'?'bad':'warn'}">${r.status==='pass'?'ผ่านเกณฑ์':r.status==='fail'?'ไม่ผ่านเกณฑ์ · แก้ไขแล้ว':'แจ้งซ่อม'}</span></div>${r.zone?`<div class="area-zone" style="margin-top:6px">โซน ${esc(r.zone)}</div>`:''}${r.note?`<div class="muted small" style="margin-top:8px">${esc(r.note)}</div>`:''}</div>`).join('')}<button class="btn outline full" onclick="inspectionBack()">${isFloorless()?'กลับหน้าเลือกพื้นที่':'กลับหน้าเลือกชั้น'}</button>`;
 }
 
 function areaCard(t){
@@ -694,6 +845,11 @@ function areaCard(t){
  ${done?'<div class="notice" style="margin-top:10px">✓ ข้อมูลครบสำหรับจุดนี้</div>':''}
  </div>`;
 }
+function canEditInspection(){
+  if(!['areas','checklist'].includes(ui.page)){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว');return false}
+  if(ui.inspectionDate!==bangkokDateISO()||ui.inspectionDay!==bangkokDateISO()){notify('ขึ้นวันใหม่แล้ว กรุณาเริ่มตรวจงานของวันนี้');ui.inspectionDate=bangkokDateISO();ui.page='buildings';render();return false}
+  return requireAssignedBuilding(ui.building);
+}
 function areas(){
   if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
   if(MAPPING_STATE!=='ready')return mappingNotice();
@@ -713,12 +869,14 @@ function checklist(){return areas()}
 function setCheck(i,status){setAreaStatus(ui.area,status)}
 function updateIssue(i,key,value){updateAreaIssue(ui.area,key,value)}
 async function uploadAreaPhoto(ev,area,field){
+  if(!canEditInspection())return;
   if(!photoStorageReady){notify('ระบบเก็บรูปยังไม่พร้อม กรุณารีเฟรชหลังตรวจพื้นที่ว่าง');return}
   if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
  const f=ev.target.files?.[0];if(!f)return;
  if(!f.type.startsWith('image/')){notify('กรุณาเลือกไฟล์รูปภาพ');return}
   try{
     const photo=await resizePhotoBlob(f);
+    if(!canEditInspection())return;
     const d=ensureDraft(),id=draftPhotoKey(d,area,field);
     await photoWrite(id,photo);
     if(!d.areas[area])d.areas[area]={};
@@ -730,12 +888,14 @@ async function uploadAreaPhoto(ev,area,field){
 }
 function uploadPhoto(ev,i,field){return uploadAreaPhoto(ev,ui.area,field)}
 function setAreaStatus(area,status){
+  if(!canEditInspection())return;
   if(completedToday(ui.building,ui.floor)){notify('ชั้นนี้ตรวจครบแล้วสำหรับวันนี้');return}
  let d=ensureDraft(),prev=d.areas[area]||{};
  d.areas[area]=prev.status===status?{...prev}:{status,note:'',before:'',after:'',resolved:false,formOpenedAt:''};
  save();render();let el=document.getElementById('area-'+area);if(el)el.scrollIntoView({block:'center',behavior:'instant'});
 }
 function markRepairFormOpened(area){
+  if(!canEditInspection())return;
  if(completedToday(ui.building,ui.floor))return;
  const d=ensureDraft();
  if(!d.areas[area]||d.areas[area].status!=='repair')return;
@@ -746,6 +906,7 @@ function markRepairFormOpened(area){
  setTimeout(()=>{if(ui.page==='areas')render()},100);
 }
 function updateAreaIssue(area,field,value){
+  if(!canEditInspection())return;
   if(completedToday(ui.building,ui.floor))return;
  let d=ensureDraft();if(!d.areas[area])d.areas[area]={};d.areas[area][field]=value;save();
  // update progress only when editing the checkbox; preserve textarea focus during typing
@@ -773,6 +934,7 @@ function flatResults(entry){
 }
 
 async function finishFloor(){
+  if(!canEditInspection())return;
   if(!photoStorageReady){notify('ระบบรูปยังไม่พร้อม จึงยังไม่บันทึกผล');return}
   if(busySaving){notify('กำลังบันทึก กรุณาอย่ากดซ้ำ');return}
   if(!requireAssignedBuilding(ui.building))return;
@@ -786,6 +948,7 @@ async function finishFloor(){
   try{
     // Verify each local image exists BEFORE marking the inspection complete.
     const full=await hydrateForUpload(record);
+    if(!canEditInspection())return;
     const results=flatResults(record),newIssues=[],newActions=[];
     for(const r of results){
       if(r.status==='fail')newActions.push({id:'CL-'+record.id+'-'+newActions.length,inspectionId:record.id,building:record.building,floor:record.floor,area:r.area,zone:r.zone||'',buildingName:record.buildingName,criterion:r.criterion,inspector:record.inspector,note:r.note,before:'',after:'',status:'closed',resolved:true,createdAt:record.finishedAt,history:[{at:record.finishedAt,description:'ไม่ผ่านเกณฑ์และแก้ไขแล้ว'}]});
@@ -802,6 +965,7 @@ async function finishFloor(){
     ui.page=isFloorless()?'areas':'floors';render();
     const payload=structuredClone(full);delete payload.pendingCloud;
     await cloudPost({operation:'inspection',record:payload});
+    setTimeout(loadCloud,2000);
     // no-cors does not confirm a server-side write. Stay quiet here;
     // the pending badge is cleared only after a confirmed Cloud load.
     // Do not delete local photos until the cloud read explicitly includes this ID.
