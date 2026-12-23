@@ -842,7 +842,7 @@ function buildings(){
   });
   const d=dayCompletion(selected,scope,byDate.get(selected)||[]);
   const known=Boolean(historySyncedAt);
-  return `<div class="inspection-heading"><h1>ตรวจงาน</h1><div class="row">${selected!==lastWorkday?`<button class="btn secondary sm" onclick="selectInspectionDate('${lastWorkday}')">${lastWorkday===today?'กลับวันนี้':'กลับวันล่าสุด'}</button>`:''}<button class="btn secondary sm" onclick="loadCloud()" ${cloudLoading?'disabled':''}>↻ ซิงก์</button></div></div>
+  return `<div class="inspection-heading"><h1>ตรวจงาน</h1><div class="row">${selected!==lastWorkday?`<button class="btn secondary sm" onclick="selectInspectionDate('${lastWorkday}')">${lastWorkday===today?'วันนี้':'กลับวันล่าสุด'}</button>`:''}<button class="btn secondary sm" onclick="loadCloud()" ${cloudLoading?'disabled':''}>↻ ซิงก์</button></div></div>
   ${inspectionDateStrip(selected,today,scope,byDate)}
   ${!isWorkdayISO(today)?'<div class="notice" style="margin-bottom:12px">วันนี้เป็นวันหยุด · แสดงผลตรวจวันทำงานล่าสุดหรือวันที่เลือก</div>':''}
   ${completionHero(d)}
