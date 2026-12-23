@@ -154,6 +154,14 @@
 .rp1-kpi:nth-child(3){background:linear-gradient(135deg,#fff6f8 0%,#ffedf1 100%);border-top:4px solid #F04D69}
 .rp1-kpi:nth-child(4){background:linear-gradient(135deg,#fff9f2 0%,#fff0d9 100%);border-top:4px solid #F5A12C}
 .rp1-kpi span{font-size:10px;color:#5f7c84}.rp1-kpi strong{font-size:23px;line-height:1.1}
+.rp1-staff-band{flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+.rp1-staff-title{font-size:11px;font-weight:700;color:#153c43}
+.rp1-staff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px}
+.rp1-staff-cell{background:#fff;border:1px solid #e0eeec;border-radius:10px;padding:6px 9px;min-width:0}
+.rp1-staff-cell .staff-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700}
+.rp1-staff-cell .staff-top span{min-width:0;overflow-wrap:anywhere}
+.rp1-staff-cell .staff-top strong{font-size:15px;white-space:nowrap;color:#078f9a}
+.rp1-staff-cell .staff-bottom{font-size:9px;color:#546e73;line-height:1.45;margin-top:2px}
 .rp1-main{display:grid;grid-template-columns:35% 32% 1fr;gap:1.15%;flex:1;min-height:0}
 .rp1-panel{border:1px solid rgba(255,255,255,.85);border-radius:16px;background:rgba(255,255,255,.9);padding:13px 14px;min-width:0;min-height:0;overflow:hidden;box-shadow:0 10px 30px rgba(16,88,95,.08);backdrop-filter:blur(10px)}
 .rp1-panel h2{font-size:13px!important;margin:0 0 10px!important;line-height:1.5;color:#133c43}
@@ -200,7 +208,7 @@
 .inspection-date-top{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:10px}
 .inspection-date-top label{font-size:12px;font-weight:600;white-space:nowrap}
 .inspection-date-top input{background:#f7fbfa;border:1px solid #dcebea;border-radius:8px;color:var(--ink);padding:6px 7px;font-size:11px;width:144px;max-width:48%;min-height:36px;min-width:0}
-.inspection-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.inspection-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .inspection-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:65px;padding:6px 1px;background:#f5f9f8;border:1px solid transparent;border-radius:10px;color:#526f73;line-height:1.28}
 .inspection-day.active{background:#e0f6f1;border-color:#0ca99e;color:#078790}
 .inspection-day .weekday{font-size:10px;color:#6f8a8a;white-space:nowrap}.inspection-day.active .weekday{color:#078790}
@@ -226,6 +234,24 @@
 .history-floor-info{flex:1;min-width:0;overflow-wrap:anywhere}
 .daily-legend{font-size:10px;line-height:1.7;color:var(--muted);margin-top:8px}
 @media(max-width:350px){.inspection-datebox{padding:10px 6px}.inspection-days{gap:2px}.inspection-day .day-number{font-size:14px}.inspection-day .weekday,.inspection-day .day-percent{font-size:9px}.inspection-date-top input{max-width:48%;width:131px}.inspection-heading .btn{padding:6px 7px}}
+/* Staff completion dashboard */
+.staff-summary{margin-top:12px;padding:15px}
+.staff-summary .staff-summary-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.staff-summary .staff-summary-head h2{font-size:17px;margin:0}
+.staff-entry{border:1px solid var(--line);border-radius:13px;padding:12px;margin-top:10px;background:#fbfefd}
+.staff-entry .staff-name{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.staff-entry .staff-percent{font-size:23px;color:var(--teal);font-weight:700;line-height:1.15;text-align:right;flex-shrink:0}
+.staff-entry .staff-track{height:8px;background:#f6e5e7;border-radius:50px;overflow:hidden;margin:10px 0 9px;display:flex}
+.staff-entry .staff-track .done{height:100%;background:linear-gradient(90deg,#078f9a,#0ebba9)}
+.staff-entry .staff-track .miss{height:100%;background:#e8a7af}
+.staff-entry .staff-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.staff-entry .staff-values>div{background:#f1f8f6;border-radius:9px;padding:8px 6px}
+.staff-entry .staff-values>div:last-child{background:#fff0f1}
+.staff-entry .staff-values b{display:block;font-size:17px;font-weight:650;color:var(--ink)}
+.staff-entry .staff-values>div:last-child b{color:var(--bad)}
+.staff-entry .staff-values span{font-size:10px;color:var(--muted)}
+.staff-summary .staff-meta{font-size:10px;line-height:1.7;color:var(--muted);margin-top:8px}
+.inspection-day:disabled{opacity:.55;cursor:not-allowed}
 </style></head><body><div class="app"><header class="header" id="header"></header><main class="main" id="content"></main><nav class="bottomnav" id="nav"></nav></div><div id="toast" class="toast hidden"></div><div class="report-print" id="report"></div>
 <script defer src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
 <script>
@@ -365,7 +391,7 @@ async function hydrateForUpload(rec){
   return out;
 }
 async function retryPendingInspections(){
-  const pending=db.completed.filter(x=>x.pendingCloud&&bangkokDateISO(x.finishedAt)===bangkokDateISO());
+  const pending=db.completed.filter(x=>x.pendingCloud&&isWorkdayISO(bangkokDateISO(x.finishedAt))&&bangkokDateISO(x.finishedAt)===bangkokDateISO());
   if(!pending.length){notify('ไม่มีเคสของวันนี้ที่รอซิงก์ · รายการย้อนหลังถูกล็อก');return}
   if(busySaving){notify('กำลังส่งข้อมูลอยู่');return}
   busySaving=true;
@@ -555,7 +581,7 @@ let inspectorAssignments=[];
 let selectedInspector='';
 let inspectorsLoaded=false;
 function load(){try{const v=JSON.parse(localStorage.getItem(STORE));return v&&Array.isArray(v.completed)?Object.assign(structuredClone(base),v):structuredClone(base)}catch(e){return structuredClone(base)}}
-let db=load();let ui={inspectionDate:bangkokDateISO(),inspectionDay:bangkokDateISO(),page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',weekDate:bangkokDateISO(),rangeStart:bangkokDateISO(),rangeEnd:bangkokDateISO(),month:bangkokDateISO().slice(0,7),ticketFilter:'all',historyFilter:'all',selectedTicket:null};
+let db=load();let ui={inspectionDate:latestWorkdayISO(),inspectionDay:bangkokDateISO(),page:'home',building:'',floor:'',area:'',filterBuilding:'all',period:'30',dashboardDay:bangkokDateISO(),weekDate:bangkokDateISO(),rangeStart:bangkokDateISO(),rangeEnd:bangkokDateISO(),month:bangkokDateISO().slice(0,7),ticketFilter:'all',historyFilter:'all',selectedTicket:null};
 function save(){try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){notify('ไม่สามารถเก็บข้อมูลย่อได้ กรุณาอย่าล้างข้อมูลเว็บไซต์');return false}}
 function $id(id){return document.getElementById(id)}function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function b(){return BUILDINGS.find(x=>x.id===ui.building)||BUILDINGS[0]||{name:'ยังไม่เลือกอาคาร',floors:[]}}function a(){return floorPoints().find(x=>x.id===ui.area)||floorPoints()[0]||TYPES[0]}function now(){return new Date().toISOString()}function date(t){return new Date(t).toLocaleDateString('th-TH',{day:'2-digit',month:'short',year:'numeric'})}function time(t){return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}function inspectName(){return selectedInspector||'ยังไม่ได้เลือกผู้ตรวจ'}function key(building,floor){return `${building}::${floor}`}function toastHide(){setTimeout(()=>$id('toast')?.classList.add('hidden'),2600)}function notify(message){let el=$id('toast');if(!el)return;el.textContent=message;el.classList.remove('hidden');toastHide()}
 // วันตรวจใช้เวลาไทย (Asia/Bangkok) ทั้งเว็บและ Apps Script
@@ -638,8 +664,9 @@ function chooseInspector(value){
 }
 function render(){ $id('header').innerHTML=header();$id('nav').innerHTML=nav();$id('content').innerHTML=({home:home,buildings:buildings,floors:floors,areas:areas,checklist:checklist,tickets:tickets,ticket:ticketDetail,dashboard:dashboard,history:history})[ui.page]();hydratePhotoPreviews().catch(console.warn);window.scrollTo({top:0,behavior:'instant'})}
 function go(p){
-  if(p==='buildings')ui.inspectionDate=bangkokDateISO();
+  if(p==='buildings')ui.inspectionDate=latestWorkdayISO();
   if(['floors','areas','checklist'].includes(p)){
+    if(!isWorkdayISO(bangkokDateISO())){notify('วันเสาร์–อาทิตย์ไม่มีรอบตรวจ');return}
     if(ui.inspectionDate!==bangkokDateISO()){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว · กรุณากลับวันนี้');return}
     ui.inspectionDay=bangkokDateISO();
   }
@@ -648,6 +675,7 @@ function go(p){
   ui.page=p;render();
 }
 function gotoFloor(building,floorIndex){
+  if(!isWorkdayISO(bangkokDateISO())){notify('วันเสาร์–อาทิตย์ไม่มีรอบตรวจ');return}
   if(ui.inspectionDate!==bangkokDateISO()){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว');return}
   if(!requireAssignedBuilding(building))return;
   ui.building=building;ui.floor=BUILDINGS.find(x=>x.id===building)?.floors[floorIndex]||'';go('areas');
@@ -666,7 +694,7 @@ function home(){
   const statusClass=cloudError?'offline':cloudLoading?'loading':'';
   const choices=`<option value="">— เลือกชื่อหัวหน้าแม่บ้าน —</option>${inspectorOptions.map(n=>
     `<option value="${esc(n)}" ${selectedInspector===n?'selected':''}>${esc(n)}</option>`).join('')}`;
-  const buildingList=myBuildings.length?myBuildings.map(buildingCard).join(''):
+  const buildingList=!isWorkdayISO(bangkokDateISO())?`<div class="notice">วันเสาร์–อาทิตย์ไม่มีรอบตรวจ <button class="linkbtn" onclick="go('buildings')">ดูผลตรวจล่าสุด</button></div>`:myBuildings.length?myBuildings.map(buildingCard).join(''):
     `<div class="card muted small">${BUILDINGS.length?'ไม่พบอาคารที่ตรงกับพื้นที่รับผิดชอบใน Building Zone':'ยังไม่มีข้อมูลอาคาร กรุณาซิงก์อีกครั้ง'}</div>`;
   const myPending=db.completed.filter(x=>x.pendingCloud&&myBuildings.some(b=>sameBuilding(x,b.id)));
   const stalePending=myPending.filter(x=>bangkokDateISO(x.finishedAt)!==bangkokDateISO());
@@ -679,7 +707,7 @@ function home(){
       ${inspectorsLoaded&&!inspectorOptions.length?'<p class="small" style="color:var(--bad);margin-top:7px">ไม่พบรายชื่อหรือข้อมูลพื้นที่รับผิดชอบ กรุณาตรวจสอบ Sheet และ Apps Script</p>':''}
       ${nameReady?`<div class="small" style="margin-top:11px;color:var(--teal)">พื้นที่รับผิดชอบ: ${esc(myBuildings.map(x=>x.name).join(', ')||'ไม่พบอาคารที่ตรงกัน')}</div>`:''}
       <div class="muted small" style="line-height:1.8;margin-top:12px">ตรวจความสะอาดตามอาคารและชั้นที่รับผิดชอบ พร้อมบันทึกผลและแนบรูปหลักฐาน</div>
-      <button class="btn full" style="margin-top:15px" ${nameReady&&myBuildings.length?'':'disabled'} onclick="go('buildings')">เริ่มตรวจความสะอาด →</button>
+      <button class="btn full" style="margin-top:15px" ${nameReady&&myBuildings.length?'':'disabled'} onclick="go('buildings')">${isWorkdayISO(bangkokDateISO())?'เริ่มตรวจความสะอาด →':'ดูผลตรวจล่าสุด →'}</button>
     </div>
     ${nameReady ? `<div class="kpis">
       <div class="kpi"><span class="symbol">✅</span><div class="num">${total}</div><div class="caption">รอบตรวจที่บันทึกวันนี้</div></div>
@@ -697,6 +725,7 @@ const AREA_FLOOR='พื้นที่ทั่วไป';
 function isFloorless(x=b()){return x.floors.length===1&&x.floors[0]===AREA_FLOOR}
 function inspectionBack(){go(isFloorless()?'buildings':'floors')}
 function openBuilding(id){
+  if(!isWorkdayISO(bangkokDateISO())){notify('วันเสาร์–อาทิตย์ไม่มีรอบตรวจ');return}
   if(ui.page==='buildings'&&ui.inspectionDate!==bangkokDateISO()){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว');return}
   if(!requireAssignedBuilding(id))return;
   ui.inspectionDate=bangkokDateISO();ui.inspectionDay=bangkokDateISO();
@@ -739,32 +768,41 @@ function completionHero(d){
   const remaining=known?d.total-d.done:'–';
   return `<div class="card completion-hero"><div class="row between" style="align-items:center"><div><div class="daily-sub">Daily Completion</div><div class="daily-number">${value}</div></div><div style="text-align:right"><div class="daily-sub">${esc(formatHistoryDay(d.iso))}</div><div class="daily-count">${count}/${d.total}</div><div class="daily-sub">ชั้น/พื้นที่</div></div></div><div class="progress" style="margin:8px 0 10px" role="progressbar" aria-label="Daily Completion" aria-valuemin="0" aria-valuemax="100" ${known&&d.total?'aria-valuenow="'+d.pct+'"':''}><div style="width:${known?d.pct:0}%"></div></div><div class="daily-foot"><span>${known?`ตรวจครบ ${count} · ${past?'ไม่พบผลตรวจ':'ยังไม่ครบ'} ${remaining}${d.pending?' (รอซิงก์ '+d.pending+')':''}`:'กำลังรอข้อมูลจาก Google Sheets'}</span>${past?'<span class="daily-lock">🔒 ดูย้อนหลังเท่านั้น</span>':'<span>ตรวจงานวันนี้</span>'}</div></div>`;
 }
+function isWorkdayISO(iso){
+  if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return false;
+  const day=new Date(iso+'T12:00:00Z').getUTCDay();
+  return day>=1&&day<=5;
+}
+function latestWorkdayISO(iso=bangkokDateISO()){
+  while(!isWorkdayISO(iso))iso=shiftISODate(iso,-1);
+  return iso;
+}
 function validInspectionDate(iso){
   if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso)||iso<'1900-01-01'||iso>bangkokDateISO())return false;
   const d=new Date(iso+'T12:00:00Z');
-  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso;
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso&&isWorkdayISO(iso);
 }
 function selectInspectionDate(iso){
   if(ui.page!=='buildings'||!requireInspector())return;
-  if(!validInspectionDate(iso)){notify('กรุณาเลือกวันที่วันนี้หรือย้อนหลัง');render();return}
+  if(!validInspectionDate(iso)){notify('กรุณาเลือกวันจันทร์–ศุกร์ วันนี้หรือย้อนหลัง');render();return}
   ui.inspectionDate=iso;render();
 }
 function inspectionDateWindow(selected,today=bangkokDateISO()){
-  // Recent 7 days by default. For older selections, center the chosen date.
-  let end=selected>=shiftISODate(today,-6)?today:shiftISODate(selected,3);
-  if(end>today)end=today;
-  if(end<'1900-01-07')end='1900-01-07';
-  return Array.from({length:7},(_,i)=>shiftISODate(end,i-6));
+  // Five weekdays in the selected calendar week. Future weekdays are visible but disabled.
+  const day=new Date(selected+'T12:00:00Z').getUTCDay();
+  const monday=shiftISODate(selected,-((day+6)%7));
+  return Array.from({length:5},(_,i)=>shiftISODate(monday,i));
 }
 function inspectionDateStrip(selected,today,scope,byDate){
   const dates=inspectionDateWindow(selected,today),known=Boolean(historySyncedAt);
   const summaries=dates.map(iso=>dayCompletion(iso,scope,byDate.get(iso)||[]));
-  return `<div class="card inspection-datebox"><div class="inspection-date-top"><label for="inspectionDatePicker">ความคืบหน้ารายวัน</label><input type="date" id="inspectionDatePicker" aria-label="เลือกวันที่ตรวจงาน" value="${esc(selected)}" max="${today}" min="1900-01-01" onchange="selectInspectionDate(this.value)"></div><div class="inspection-days" role="group" aria-label="ผลตรวจ 7 วัน">${summaries.map(row=>{
+  return `<div class="card inspection-datebox"><div class="inspection-date-top"><label for="inspectionDatePicker">ความคืบหน้ารายวัน</label><input type="date" id="inspectionDatePicker" aria-label="เลือกวันที่ตรวจงาน" value="${esc(selected)}" max="${today}" min="1900-01-01" onchange="selectInspectionDate(this.value)"></div><div class="inspection-days" role="group" aria-label="ผลตรวจวันจันทร์ถึงวันศุกร์">${summaries.map(row=>{
     const iso=row.iso,active=iso===selected,day=new Date(iso+'T12:00:00+07:00');
     const weekday=iso===today?'วันนี้':day.toLocaleDateString('th-TH',{timeZone:DAILY_TZ,weekday:'short'});
-    const value=known&&row.total?row.pct+'%':'–';
-    const cls=!known||!row.total||!row.done?'none':row.pct<80?'low':'';
-    return `<button type="button" class="inspection-day ${active?'active':''}" aria-pressed="${active}" aria-label="${esc(formatHistoryDay(iso)+' · '+value)}" onclick="selectInspectionDate('${iso}')"><span class="weekday">${esc(weekday)}</span><span class="day-number">${Number(iso.slice(8,10))}</span><span class="day-percent ${cls}">${value}</span></button>`;
+    const future=iso>today;
+    const value=!future&&known&&row.total?row.pct+'%':'–';
+    const cls=future||!known||!row.total||!row.done?'none':row.pct<80?'low':'';
+    return `<button type="button" class="inspection-day ${active?'active':''}" aria-pressed="${active}" aria-label="${esc(formatHistoryDay(iso)+' · '+value)}" ${future?'disabled':''} onclick="selectInspectionDate('${iso}')"><span class="weekday">${esc(weekday)}</span><span class="day-number">${Number(iso.slice(8,10))}</span><span class="day-percent ${cls}">${value}</span></button>`;
   }).join('')}</div></div>`;
 }
 function historyBuildingCard(g){
@@ -787,8 +825,8 @@ function buildings(){
   if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
   if(MAPPING_STATE!=='ready')return mappingNotice();
   const today=bangkokDateISO();
-  if(!validInspectionDate(ui.inspectionDate))ui.inspectionDate=today;
-  const selected=ui.inspectionDate,past=selected!==today,scope=assignedBuildings();
+  if(!validInspectionDate(ui.inspectionDate))ui.inspectionDate=latestWorkdayISO(today);
+  const selected=ui.inspectionDate,past=selected!==today,scope=assignedBuildings(),lastWorkday=latestWorkdayISO(today);
   const byDate=new Map();
   db.completed.forEach(r=>{
     if(!r.finishedAt)return;
@@ -798,10 +836,11 @@ function buildings(){
   });
   const d=dayCompletion(selected,scope,byDate.get(selected)||[]);
   const known=Boolean(historySyncedAt);
-  return `<div class="inspection-heading"><h1>ตรวจงาน</h1><div class="row">${past?`<button class="btn secondary sm" onclick="selectInspectionDate('${today}')">กลับวันนี้</button>`:''}<button class="btn secondary sm" onclick="loadCloud()" ${cloudLoading?'disabled':''}>↻ ซิงก์</button></div></div>
+  return `<div class="inspection-heading"><h1>ตรวจงาน</h1><div class="row">${selected!==lastWorkday?`<button class="btn secondary sm" onclick="selectInspectionDate('${lastWorkday}')">${lastWorkday===today?'กลับวันนี้':'กลับวันล่าสุด'}</button>`:''}<button class="btn secondary sm" onclick="loadCloud()" ${cloudLoading?'disabled':''}>↻ ซิงก์</button></div></div>
   ${inspectionDateStrip(selected,today,scope,byDate)}
+  ${!isWorkdayISO(today)?'<div class="notice" style="margin-bottom:12px">วันนี้เป็นวันหยุด · แสดงผลตรวจวันทำงานล่าสุดหรือวันที่เลือก</div>':''}
   ${completionHero(d)}
-  ${past&&known&&d.done===0?`<p class="daily-legend" style="margin:0 0 12px">ไม่พบผลตรวจที่ยืนยันแล้วในวันที่เลือก ระบบไม่สามารถระบุได้ว่าเป็นวันหยุดหรือวันที่ไม่มีการตรวจ</p>`:''}
+  ${past&&known&&d.done===0?`<p class="daily-legend" style="margin:0 0 12px">ไม่พบผลตรวจที่ยืนยันแล้วในวันทำงานที่เลือก</p>`:''}
   ${!past&&d.pending?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${d.pending} ชั้น/พื้นที่รอยืนยัน Google Sheets <button class="linkbtn" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="linkbtn" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
   ${cloudError?`<div class="notice warnnotice" style="margin-bottom:12px">${esc(cloudError)} · แสดงข้อมูลล่าสุดที่มี</div>`:''}
   <div class="inspection-buildings-title"><h2>${past?'ผลตรวจตามอาคาร':'เลือกอาคาร'}</h2><span class="muted micro">${past?'แตะเพื่อดูแต่ละชั้น':'แตะเพื่อเข้าตรวจ'}</span></div>
@@ -845,8 +884,9 @@ function areaCard(t){
  </div>`;
 }
 function canEditInspection(){
+  if(!isWorkdayISO(bangkokDateISO())){notify('วันเสาร์–อาทิตย์ไม่มีรอบตรวจ');ui.inspectionDate=latestWorkdayISO();ui.page='buildings';render();return false}
   if(!['areas','checklist'].includes(ui.page)){notify('ข้อมูลย้อนหลังดูได้อย่างเดียว');return false}
-  if(ui.inspectionDate!==bangkokDateISO()||ui.inspectionDay!==bangkokDateISO()){notify('ขึ้นวันใหม่แล้ว กรุณาเริ่มตรวจงานของวันนี้');ui.inspectionDate=bangkokDateISO();ui.page='buildings';render();return false}
+  if(ui.inspectionDate!==bangkokDateISO()||ui.inspectionDay!==bangkokDateISO()){notify('ขึ้นวันใหม่แล้ว กรุณาเริ่มตรวจงานของวันนี้');ui.inspectionDate=latestWorkdayISO();ui.page='buildings';render();return false}
   return requireAssignedBuilding(ui.building);
 }
 function areas(){
@@ -1153,6 +1193,10 @@ function shiftISODate(iso,offset){
 }
 function dashboardDates(){
   const today=bangkokDateISO();
+  if(ui.period==='day'){
+    const day=dateFromInput(ui.dashboardDay)||today;
+    return {from:day,to:day,label:'รายวัน · '+formatHistoryDay(day),invalid:day>today};
+  }
   if(ui.period==='all')return {from:'',to:'',label:'ทุกช่วงเวลา'};
   if(ui.period==='week'){
     const anchor=dateFromInput(ui.weekDate)||today;
@@ -1185,13 +1229,14 @@ function repairDayISO(value){
 }
 function dashboardPeriodChange(field,value){
   if(field==='period')ui.period=value;
-  else if(['weekDate','rangeStart','rangeEnd','month'].includes(field))ui[field]=value;
+  else if(['dashboardDay','weekDate','rangeStart','rangeEnd','month'].includes(field))ui[field]=value;
   render();
 }
 function dashboardPeriodControls(){
-  const mode=[['week','รายสัปดาห์ (จันทร์–ศุกร์)'],['range','กำหนดช่วงวันที่'],['month','รายเดือน'],['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']];
+  const mode=[['day','รายวัน'],['week','รายสัปดาห์ (จันทร์–ศุกร์)'],['range','กำหนดช่วงวันที่'],['month','รายเดือน'],['7','7 วันล่าสุด'],['30','30 วันล่าสุด'],['90','90 วันล่าสุด'],['all','ทั้งหมด']];
   const selector=`<div class="field"><label>ประเภทรายงาน / ช่วงเวลา</label><select class="select" onchange="dashboardPeriodChange('period',this.value)">${mode.map(([v,l])=>`<option value="${v}" ${ui.period===v?'selected':''}>${l}</option>`).join('')}</select></div>`;
   let detail='';
+  if(ui.period==='day')detail=`<div class="field"><label for="dashboardDay">เลือกวันที่</label><input id="dashboardDay" class="input" type="date" value="${esc(ui.dashboardDay)}" max="${bangkokDateISO()}" onchange="dashboardPeriodChange('dashboardDay',this.value)"></div>`;
   if(ui.period==='week')detail=`<div class="field"><label>เลือกวันที่ในสัปดาห์</label><input class="input" type="date" value="${esc(ui.weekDate)}" onchange="dashboardPeriodChange('weekDate',this.value)"></div>`;
   if(ui.period==='month')detail=`<div class="field"><label>เลือกเดือน</label><input class="input" type="month" value="${esc(ui.month)}" onchange="dashboardPeriodChange('month',this.value)"></div>`;
   if(ui.period==='range')detail=`<div class="field"><label>วันที่เริ่มต้น</label><input class="input" type="date" value="${esc(ui.rangeStart)}" onchange="dashboardPeriodChange('rangeStart',this.value)"></div><div class="field"><label>วันที่สิ้นสุด</label><input class="input" type="date" value="${esc(ui.rangeEnd)}" onchange="dashboardPeriodChange('rangeEnd',this.value)"></div>`;
@@ -1199,7 +1244,7 @@ function dashboardPeriodControls(){
   return `<div class="dashboard-period-controls">${selector}${detail}<div class="field"><label>อาคาร</label><select class="select" onchange="ui.filterBuilding=this.value;render()"><option value="all">ทุกอาคาร — ภาพรวม</option>${BUILDINGS.map(x=>`<option value="${x.id}" ${ui.filterBuilding===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div><div class="wide muted small">${r.invalid?'<span style="color:var(--bad)">กรุณาเลือกวันที่เริ่มต้นไม่เกินวันที่สิ้นสุด</span>':esc(r.label)}</div></div>`;
 }
 function periodRecords(){
-  return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&dateWithinDashboard(bangkokDateISO(x.finishedAt)));
+  return db.completed.filter(x=>(ui.filterBuilding==='all'||sameBuilding(x,ui.filterBuilding))&&isWorkdayISO(bangkokDateISO(x.finishedAt))&&dateWithinDashboard(bangkokDateISO(x.finishedAt)));
 }
 function periodTickets(){let ids=new Set(periodRecords().map(x=>x.id));return [...db.tickets.map(x=>({...x,kind:'repair'})),...db.actions.map(x=>({...x,kind:'clean'}))].filter(x=>ids.has(x.inspectionId))}
 function summary(){const rec=periodRecords(),results=rec.flatMap(flatResults),tk=periodTickets();return {rec,results,tk,pass:results.filter(r=>r.status==='pass').length,fail:results.filter(r=>r.status==='fail').length,repair:results.filter(r=>r.status==='repair').length,rate:results.length?Math.round(results.filter(r=>r.status==='pass').length/results.length*100):0}}
@@ -1210,6 +1255,83 @@ function dashboardRepairRows(){
   return repairRequests.filter(x=>
     (!selected||canonical(x.building)===canonical(selected))&&dateWithinDashboard(repairDayISO(x.reportedAt))
   ).sort((a,b)=>repairSortTime(b.reportedAt)-repairSortTime(a.reportedAt)||Number(String(b.id||'').replace(/\D/g,''))-Number(String(a.id||'').replace(/\D/g,'')));
+}
+// Staff workload is measured in floor/area-day rounds, not quality pass rate.
+// A completed round is credited to the recorded inspector only; pending uploads do not count.
+// Use the captured daily roster if supplied; older dates use current roster.
+function inspectorPerformance(){
+  const range=dashboardDates(),today=bangkokDateISO(),known=Boolean(historySyncedAt)&&MAPPING_STATE==='ready';
+  const scope=ui.filterBuilding==='all'?null:cleanBuildingName(buildingLabel(ui.filterBuilding));
+  const canonicalName=v=>norm(v);
+  const names=[...new Set(inspectorAssignments.map(a=>String(a.name||'').trim()).filter(Boolean))];
+  const people=names.map(name=>({name,key:canonicalName(name),assigned:new Set(),total:0,done:0,other:0,pending:0,completeDays:0,incompleteDays:0,plannedDays:0,buildings:new Set()}));
+  const empty={people,days:0,known,range,from:'',to:'',fallback:false,shared:false};
+  if(!known||range.invalid)return empty;
+  const valid=iso=>/^\d{4}-\d{2}-\d{2}$/.test(iso)&&iso<=today&&isWorkdayISO(iso);
+  const completed=db.completed.filter(r=>!r.pendingCloud&&valid(bangkokDateISO(r.finishedAt)));
+  const tracked=[...Object.keys(dailyPlans).filter(valid),...completed.map(r=>bangkokDateISO(r.finishedAt))].sort();
+  // Do not penalize working days before any data or plan was first captured in the system.
+  const first=tracked[0]||today;
+  const from=range.from&&range.from>first?range.from:first,to=range.to&&range.to<today?range.to:today;
+  if(from>to)return {...empty,from,to};
+  const current=BUILDINGS.map(b=>({building:b.name,floors:[...new Set(b.floors.map(String))],inspectors:inspectorAssignments.filter(a=>a.buildings.some(v=>cleanBuildingName(v)===cleanBuildingName(b.name))).map(a=>a.name)}));
+  const currentByBuilding=new Map(current.map(b=>[cleanBuildingName(b.building),b]));
+  const byDay=new Map(),pendingByDay=new Map();
+  for(const r of db.completed){
+    const iso=bangkokDateISO(r.finishedAt);if(!valid(iso)||iso<from||iso>to)continue;
+    const building=cleanBuildingName(r.buildingName||buildingLabel(r.building)),floor=String(r.floor),key=building+'\u0000'+floor;
+    const map=r.pendingCloud?pendingByDay:byDay;
+    if(!map.has(iso))map.set(iso,new Map());
+    const index=map.get(iso);
+    if(!index.has(key))index.set(key,[]);
+    index.get(key).push(r);
+  }
+  let days=0,fallback=false,shared=false;
+  for(let iso=from;iso<=to;iso=shiftISODate(iso,1)){
+    if(!isWorkdayISO(iso))continue;
+    days++;
+    const snapshot=Array.isArray(dailyPlans[iso])?dailyPlans[iso]:null;
+    // Today's inspection uses current assignment. A historical snapshot can preserve former assignments.
+    const plan=iso===today?current:snapshot||current;
+    const useFallback=iso!==today&&(!snapshot||snapshot.some(b=>!Array.isArray(b.inspectors)));
+    if(useFallback)fallback=true;
+    const actual=byDay.get(iso)||new Map(),local=pendingByDay.get(iso)||new Map();
+    const daily=new Map(people.map(p=>[p.key,{total:0,done:0}]));
+    const seen=new Set();
+    for(const b of plan){
+      const key=cleanBuildingName(b.building);if(!key||(scope&&scope!==key))continue;
+      const roster=Array.isArray(b.inspectors)?b.inspectors:currentByBuilding.get(key)?.inspectors||[];
+      const assigned=new Set(roster.map(canonicalName));
+      if(assigned.size>1)shared=true;
+      for(const f of new Set((Array.isArray(b.floors)?b.floors:[]).map(String))){
+        const planKey=key+'\u0000'+f;if(seen.has(planKey))continue;seen.add(planKey);
+        const reports=(actual.get(planKey)||[]).slice().sort((a,b)=>String(b.finishedAt).localeCompare(String(a.finishedAt))),unconfirmed=local.get(planKey)||[];
+        for(const p of people){
+          if(!assigned.has(p.key))continue;
+          const perDay=daily.get(p.key);p.total++;perDay.total++;p.buildings.add(String(b.building));
+          if(reports[0]&&canonicalName(reports[0].inspector)===p.key){p.done++;perDay.done++}
+          else if(reports.length)p.other++;
+          else if(unconfirmed.some(r=>canonicalName(r.inspector)===p.key))p.pending++;
+        }
+      }
+    }
+    for(const p of people){const d=daily.get(p.key);if(d.total){p.plannedDays++;if(d.done===d.total)p.completeDays++;else p.incompleteDays++}}
+  }
+  for(const p of people){p.missing=p.total-p.done;p.pct=completionPercent(p.done,p.total);p.missingPct=p.total?100-p.pct:0}
+  return {people,days,known,range,from,to,fallback,shared};
+}
+function staffPerformanceCard(perf=inspectorPerformance()){
+  const {people,known,days,from,to}=perf;
+  const noPlan=perf.range.invalid?'กรุณาเลือกช่วงวันที่ให้ถูกต้อง':!known?'กำลังรอข้อมูลจาก Google Sheets':!days?(perf.range.from===perf.range.to&&perf.range.from&&!isWorkdayISO(perf.range.from)?'วันหยุด · ไม่มีรอบตรวจตามแผน':'ไม่มีวันทำงานที่อยู่ในช่วงข้อมูลของระบบ'):'';
+  const entries=people.map(p=>{
+    const ready=known&&days>0&&p.total>0;
+    const complete=ready&&p.done===p.total,missing=ready?p.missing:'–';
+    return `<div class="staff-entry"><div class="row between" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="staff-name">${esc(p.name)}</div><div class="muted micro" style="margin-top:4px">${p.buildings.size?esc([...p.buildings].join(' · ')):'ไม่มีพื้นที่ในแผนช่วงที่เลือก'}</div></div><div style="text-align:right"><div class="staff-percent">${ready?p.pct+'%':'–'}</div><span class="pill ${complete?'good':ready?'warn':''}">${complete?'ทำครบ':ready?'ยังไม่ครบ':'ไม่มีแผน / ยังไม่พร้อม'}</span></div></div>
+    <div class="staff-track" role="progressbar" aria-label="${esc(p.name)} ผลงานที่ยืนยัน" aria-valuemin="0" aria-valuemax="100" ${ready?'aria-valuenow="'+p.pct+'"':''}>${ready?`<span class="done" style="width:${p.pct}%"></span><span class="miss" style="width:${p.missingPct}%"></span>`:''}</div>
+    <div class="staff-values"><div><span>ที่ต้องตรวจ</span><b>${ready?p.total:'–'}</b></div><div><span>ทำครบ</span><b style="color:var(--good)">${ready?p.done:'–'}</b></div><div><span>ขาด / ยังไม่ครบ</span><b>${missing}${ready?' · '+p.missingPct+'%':''}</b></div></div>
+    ${ready?`<div class="staff-meta">ทำครบทั้งวัน ${p.completeDays}/${p.plannedDays} วัน · ไม่ครบ ${p.incompleteDays} วัน${p.other?' · มีผู้อื่นตรวจแทน '+p.other+' รอบ':''}${p.pending?' · รอยืนยัน '+p.pending+' รอบ':''}</div>`:''}</div>`;
+  }).join('');
+  return `<div class="card staff-summary"><div class="staff-summary-head"><h2>สรุปการทำงานแม่บ้าน</h2><span class="pill teal">${people.length} คน</span></div><div class="muted small">Completion ตามรอบชั้น/พื้นที่ที่รับผิดชอบ · จันทร์–ศุกร์</div>${known&&days?`<div class="muted micro" style="margin-top:5px">${days} วันทำงาน · ${esc(formatHistoryDay(from))} ถึง ${esc(formatHistoryDay(to))}</div>`:''}${noPlan?`<div class="notice" style="margin-top:10px">${esc(noPlan)}</div>`:''}${entries||'<div class="empty">ไม่พบรายชื่อใน Sheet รายชื่อแม่บ้าน</div>'}<p class="staff-meta">นับเฉพาะรอบที่ยืนยันแล้วและมีชื่อผู้ตรวจตรงกับแม่บ้านแต่ละคน · ไม่ใช่ % ผ่านเกณฑ์ความสะอาด ${perf.fallback?'· วันเก่าที่ไม่มีข้อมูลมอบหมายรายวันใช้พื้นที่รับผิดชอบปัจจุบัน':''}${perf.shared?' · พื้นที่ร่วมแสดงแยกตามผู้รับผิดชอบ ไม่ควรนำยอดแต่ละคนมาบวกเป็นยอดรวมทีม':''}</p></div>`;
 }
 function dashboard(){
   const s=summary();
@@ -1245,6 +1367,7 @@ function dashboard(){
   return `<div class="row between"><h1>Dashboard</h1><div class="row" style="gap:5px"><button class="btn secondary sm" onclick="loadCloud()">↻ Sync</button><button class="btn secondary sm" onclick="saveReportPNG()">↓ บันทึกรายงาน</button></div></div>
     <p class="muted small" style="margin:4px 0 15px">ภาพรวมการตรวจความสะอาดและรายการแจ้งซ่อมจากระบบ</p>
     ${dashboardPeriodControls()}
+    ${staffPerformanceCard()}
     <div class="kpis"><div class="kpi"><div class="caption">รอบตรวจทั้งหมด</div><div class="num">${s.rec.length}</div></div><div class="kpi"><div class="caption">จุดที่ผ่านเกณฑ์</div><div class="num" style="color:var(--good)">${s.pass}</div></div><div class="kpi"><div class="caption">จุดที่ไม่ผ่านเกณฑ์</div><div class="num" style="color:var(--bad)">${s.fail}</div></div><div class="kpi"><div class="caption">แจ้งซ่อมจากผลตรวจ</div><div class="num" style="color:var(--warn)">${s.repair}</div></div></div>
     <div class="card" style="margin-top:12px"><h2>สัดส่วนผลการตรวจ</h2>
       <div class="clean-chart-layout"><div class="donut dashboard-donut ${inspectionsTotal?'':'empty-donut'}" style="--pass-end:${passEnd}%;--fail-end:${failEnd}%" role="img" aria-label="ผ่านเกณฑ์ ${pct(s.pass)} ไม่ผ่านเกณฑ์ ${pct(s.fail)} แจ้งซ่อม ${pct(s.repair)}"><div class="inside"><span style="font-size:27px;font-weight:700">${rate}%</span><span class="muted micro">ผ่านเกณฑ์</span></div></div>
@@ -1298,13 +1421,19 @@ function makeReport(){
   const progress=repairs.filter(x=>repairStatus(x.status)==='In progress'),closed=repairs.filter(x=>repairStatus(x.status)==='Close');
   const others=repairs.length-progress.length-closed.length;
   // Compact list on the same page. Full list remains accessible in Dashboard.
-  const maxShown=4;
+  const maxShown=3;
   const followItems=!repairDataAvailable?`<div class="rp1-empty">${esc(repairDataError||'ยังไม่สามารถโหลดข้อมูลแจ้งซ่อมได้')}</div>`:
     progress.length?progress.slice(0,maxShown).map(x=>`<div class="rp1-follow"><div class="rp1-follow-title">${esc(x.job||'ไม่ระบุงาน')}</div><div class="rp1-follow-meta">${repairDate(x.reportedAt)} · ${esc(x.building||'–')} · ชั้น ${esc(x.floor||'–')} · ${esc(x.type||'–')}</div></div>`).join(''):
     '<div class="rp1-empty">ไม่มีรายการ In progress ในช่วงเวลานี้</div>';
+  const perf=inspectorPerformance();
+  const staffReport=`<div class="rp1-staff-band"><div class="rp1-staff-title">สรุปการทำงานแม่บ้าน · จันทร์–ศุกร์ ${perf.days?' · '+perf.days+' วันทำงาน':''}</div><div class="rp1-staff-grid">${perf.people.map(p=>{
+    const ready=perf.known&&perf.days>0&&p.total>0;
+    return `<div class="rp1-staff-cell"><div class="staff-top"><span>${esc(p.name)}</span><strong>${ready?p.pct+'%':'–'}</strong></div><div class="staff-bottom">${ready?'ตรวจครบ '+p.done+'/'+p.total+' รอบ · ขาด '+p.missing+' ('+p.missingPct+'%)':'ไม่มีแผนตรวจ / ข้อมูลไม่พร้อม'}</div></div>`;
+  }).join('')||'<div class="rp1-staff-cell">ไม่มีข้อมูลรายชื่อ</div>'}</div></div>`;
   $id('report').innerHTML=`<section class="report-slide rp1-slide">
     <div class="rp1-header"><div><div class="report-eyebrow">CLEANSPACE · CLEANING MONITORING SYSTEM</div><h1>สรุปผลตรวจความสะอาดและแจ้งซ่อม</h1><div class="report-period">${esc(building)} · ${esc(range.label)}</div></div><div class="rp1-date">จัดทำ ${date(now())}</div></div>
     <div class="rp1-kpis">${kpi('รอบตรวจทั้งหมด',records.length)}${kpi('ผ่านเกณฑ์',s.pass,colors.pass)}${kpi('ไม่ผ่านเกณฑ์',s.fail,colors.fail)}${kpi('แจ้งซ่อมจากผลตรวจ',s.repair,colors.repair)}</div>
+    ${staffReport}
     <div class="rp1-main">
       <div class="rp1-panel"><h2>สัดส่วนผลการตรวจ</h2>${donut}<div class="rp1-caption">คำนวณจากจำนวนจุดตรวจหลักที่บันทึก</div></div>
       <div class="rp1-panel"><h2>สัดส่วนผลตรวจแยกอาคาร</h2><div class="rp1-buildings">${bars||'<div class="rp1-empty">ยังไม่มีข้อมูลอาคาร</div>'}</div></div>
