@@ -734,7 +734,7 @@ function dayCompletion(iso,scope=assignedBuildings(),recordPool=db.completed){
 }
 function completionHero(d){
   const known=Boolean(historySyncedAt),past=d.iso!==bangkokDateISO();
-  const value=known&&d.total?(d.estimated?'≈':'')+d.pct+'%':'–';
+  const value=known&&d.total?d.pct+'%':'–';
   const count=known?d.done:'–';
   const remaining=known?d.total-d.done:'–';
   return `<div class="card completion-hero"><div class="row between" style="align-items:center"><div><div class="daily-sub">Daily Completion</div><div class="daily-number">${value}</div></div><div style="text-align:right"><div class="daily-sub">${esc(formatHistoryDay(d.iso))}</div><div class="daily-count">${count}/${d.total}</div><div class="daily-sub">ชั้น/พื้นที่</div></div></div><div class="progress" style="margin:8px 0 10px" role="progressbar" aria-label="Daily Completion" aria-valuemin="0" aria-valuemax="100" ${known&&d.total?'aria-valuenow="'+d.pct+'"':''}><div style="width:${known?d.pct:0}%"></div></div><div class="daily-foot"><span>${known?`ตรวจครบ ${count} · ${past?'ไม่พบผลตรวจ':'ยังไม่ครบ'} ${remaining}${d.pending?' (รอซิงก์ '+d.pending+')':''}`:'กำลังรอข้อมูลจาก Google Sheets'}</span>${past?'<span class="daily-lock">🔒 ดูย้อนหลังเท่านั้น</span>':'<span>ตรวจงานวันนี้</span>'}</div></div>`;
@@ -762,10 +762,10 @@ function inspectionDateStrip(selected,today,scope,byDate){
   return `<div class="card inspection-datebox"><div class="inspection-date-top"><label for="inspectionDatePicker">ความคืบหน้ารายวัน</label><input type="date" id="inspectionDatePicker" aria-label="เลือกวันที่ตรวจงาน" value="${esc(selected)}" max="${today}" min="1900-01-01" onchange="selectInspectionDate(this.value)"></div><div class="inspection-days" role="group" aria-label="ผลตรวจ 7 วัน">${summaries.map(row=>{
     const iso=row.iso,active=iso===selected,day=new Date(iso+'T12:00:00+07:00');
     const weekday=iso===today?'วันนี้':day.toLocaleDateString('th-TH',{timeZone:DAILY_TZ,weekday:'short'});
-    const value=known&&row.total?(row.estimated?'≈':'')+row.pct+'%':'–';
+    const value=known&&row.total?row.pct+'%':'–';
     const cls=!known||!row.total||!row.done?'none':row.pct<80?'low':'';
     return `<button type="button" class="inspection-day ${active?'active':''}" aria-pressed="${active}" aria-label="${esc(formatHistoryDay(iso)+' · '+value)}" onclick="selectInspectionDate('${iso}')"><span class="weekday">${esc(weekday)}</span><span class="day-number">${Number(iso.slice(8,10))}</span><span class="day-percent ${cls}">${value}</span></button>`;
-  }).join('')}</div>${known&&summaries.some(row=>row.estimated)?'<p class="daily-legend">≈ ใช้แผนจำนวนชั้น/พื้นที่ปัจจุบันโดยประมาณ</p>':''}</div>`;
+  }).join('')}</div></div>`;
 }
 function historyBuildingCard(g){
   const x=g.building,rate=completionPercent(g.done,g.total),known=Boolean(historySyncedAt),direct=isFloorless(x);
@@ -801,13 +801,12 @@ function buildings(){
   return `<div class="inspection-heading"><h1>ตรวจงาน</h1><div class="row">${past?`<button class="btn secondary sm" onclick="selectInspectionDate('${today}')">กลับวันนี้</button>`:''}<button class="btn secondary sm" onclick="loadCloud()" ${cloudLoading?'disabled':''}>↻ ซิงก์</button></div></div>
   ${inspectionDateStrip(selected,today,scope,byDate)}
   ${completionHero(d)}
-  ${past&&d.estimated?`<div class="notice warnnotice" style="margin-bottom:12px">วันที่นี้ไม่มีแผนที่บันทึกไว้ ใช้ Building Zone ปัจจุบันคำนวณโดยประมาณ${dailyPlanError?' · ข้อมูลแผนย้อนหลังไม่พร้อม':''}</div>`:''}
   ${past&&known&&d.done===0?`<p class="daily-legend" style="margin:0 0 12px">ไม่พบผลตรวจที่ยืนยันแล้วในวันที่เลือก ระบบไม่สามารถระบุได้ว่าเป็นวันหยุดหรือวันที่ไม่มีการตรวจ</p>`:''}
   ${!past&&d.pending?`<div class="notice warnnotice" style="margin-bottom:12px">มี ${d.pending} ชั้น/พื้นที่รอยืนยัน Google Sheets <button class="linkbtn" onclick="retryPendingInspections()">ส่งอีกครั้ง</button><button class="linkbtn" onclick="loadCloud()">ตรวจสถานะ</button></div>`:''}
   ${cloudError?`<div class="notice warnnotice" style="margin-bottom:12px">${esc(cloudError)} · แสดงข้อมูลล่าสุดที่มี</div>`:''}
   <div class="inspection-buildings-title"><h2>${past?'ผลตรวจตามอาคาร':'เลือกอาคาร'}</h2><span class="muted micro">${past?'แตะเพื่อดูแต่ละชั้น':'แตะเพื่อเข้าตรวจ'}</span></div>
   ${(past?d.groups.map(historyBuildingCard):scope.map(buildingCard)).join('')||'<div class="card empty">ไม่พบพื้นที่รับผิดชอบ</div>'}
-  <p class="daily-legend">คิดจากจำนวนชั้น/พื้นที่ที่บันทึกครบและยืนยันใน Google Sheets ÷ จำนวนชั้น/พื้นที่ทั้งหมด × 100${historySyncedAt?' · อัปเดต '+new Date(historySyncedAt).toLocaleString('th-TH',{timeZone:DAILY_TZ,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.':''}</p>`;
+  <p class="daily-legend">คิดจากจำนวนชั้น/พื้นที่ที่บันทึกครบและยืนยันใน Google Sheets ÷ จำนวนชั้น/พื้นที่ทั้งหมด × 100${past&&d.estimated?' · ฐานจำนวนชั้น/พื้นที่: Building Zone ปัจจุบัน':''}${historySyncedAt?' · อัปเดต '+new Date(historySyncedAt).toLocaleString('th-TH',{timeZone:DAILY_TZ,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.':''}</p>`;
 }
 function floors(){
   if(!inspectorOptions.includes(selectedInspector))return '<div class="card">กรุณาเลือกชื่อหัวหน้าแม่บ้านที่หน้าแรกก่อนเริ่มตรวจ</div>';
